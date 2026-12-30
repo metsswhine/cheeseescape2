@@ -1,0 +1,6 @@
+{
+  "name": "CHEESE ESCAPE",
+  "description": "巨大キッチンを舞台に4匹のネズミがチーズを目指して走り、巨大猫から逃げ切るスマートフォン向け3Dランニングゲーム。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

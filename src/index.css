@@ -1,0 +1,194 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: "Noto Sans JP", system-ui, -apple-system, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+  }
+}
+
+.font-display {
+  font-family: "Fredoka", "Noto Sans JP", sans-serif;
+}
+
+.font-num {
+  font-family: "JetBrains Mono", monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Tactile button press */
+.game-btn {
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease;
+}
+.game-btn:active {
+  transform: translateY(2px) scale(0.98);
+}
+
+/* Compact range sliders for cheese tuning */
+input[type="range"].cheese-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  background: rgba(255, 240, 200, 0.25);
+  outline: none;
+}
+input[type="range"].cheese-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: #f5b301;
+  border: 2px solid #fff8ee;
+  cursor: pointer;
+}
+
+/* Race-start countdown cut-in animations (compositor-only transform & opacity) */
+@keyframes cutin-pop-tl {
+  0% {
+    opacity: 0;
+    transform: translate3d(-44px, -32px, 0) scale(0.8) rotate(-8deg);
+  }
+  22% {
+    opacity: 1;
+    transform: translate3d(4px, 3px, 0) scale(1.04) rotate(-2deg);
+  }
+  84% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(-3deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-12px, -8px, 0) scale(0.96) rotate(-4deg);
+  }
+}
+
+@keyframes cutin-pop-br {
+  0% {
+    opacity: 0;
+    transform: translate3d(44px, 32px, 0) scale(0.8) rotate(8deg);
+  }
+  22% {
+    opacity: 1;
+    transform: translate3d(-4px, -3px, 0) scale(1.04) rotate(2deg);
+  }
+  84% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(3deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(12px, 8px, 0) scale(0.96) rotate(4deg);
+  }
+}
+
+@keyframes cutin-pop-bl {
+  0% {
+    opacity: 0;
+    transform: translate3d(-44px, 32px, 0) scale(0.8) rotate(-7deg);
+  }
+  22% {
+    opacity: 1;
+    transform: translate3d(4px, -3px, 0) scale(1.04) rotate(-2deg);
+  }
+  84% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(-2.5deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-12px, 8px, 0) scale(0.96) rotate(-3.5deg);
+  }
+}
+
+@keyframes cutin-pop-tr {
+  0% {
+    opacity: 0;
+    transform: translate3d(44px, -32px, 0) scale(0.8) rotate(7deg);
+  }
+  22% {
+    opacity: 1;
+    transform: translate3d(-4px, 3px, 0) scale(1.04) rotate(2deg);
+  }
+  84% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(2.5deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(12px, -8px, 0) scale(0.96) rotate(3.5deg);
+  }
+}
+
+@keyframes cutin-pop-cheese {
+  0% {
+    opacity: 0;
+    transform: scale(0.56) rotate(-3deg);
+  }
+  24% {
+    opacity: 1;
+    transform: scale(1.08) rotate(0.5deg);
+  }
+  82% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.16) rotate(0deg);
+  }
+}
+
+@keyframes countdown-num-pop {
+  0% {
+    opacity: 0;
+    transform: scale(1.48);
+  }
+  22% {
+    opacity: 1;
+    transform: scale(0.96);
+  }
+  78% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0.72;
+    transform: scale(0.9);
+  }
+}
+
+.anim-cutin-tl {
+  animation: cutin-pop-tl 1020ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.anim-cutin-br {
+  animation: cutin-pop-br 1020ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.anim-cutin-bl {
+  animation: cutin-pop-bl 1020ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.anim-cutin-tr {
+  animation: cutin-pop-tr 1020ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.anim-cutin-cheese {
+  animation: cutin-pop-cheese 1020ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.anim-countdown-num {
+  animation: countdown-num-pop 960ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}

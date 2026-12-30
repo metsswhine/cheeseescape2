@@ -1,0 +1,301 @@
+import type { StageId } from './types';
+
+export interface StageStars {
+  goal: boolean;
+  rank1: boolean;
+  time: boolean;
+}
+
+export type HouseSlot = 'floor' | 'wall' | 'bed' | 'rug' | 'pantry' | 'lighting';
+
+export interface ProgressData {
+  version: 1;
+  starsByStage: Partial<Record<StageId, StageStars>>;
+  spentStars: number;
+  houseLevels: Record<HouseSlot, number>;
+}
+
+export interface RaceStarAward {
+  stageId: StageId;
+  targetTimeSec: number;
+  elapsedSec: number;
+  finalRank: number;
+  achieved: StageStars;
+  newlyEarned: StageStars;
+  alreadyEarned: StageStars;
+  gainedCount: number;
+  totalEarnedStars: number;
+  availableStars: number;
+}
+
+export const PROGRESS_STORAGE_KEY = 'cheese_escape_progress_v1';
+
+export const STAGE_ORDER: readonly StageId[] = [
+  'kitchen',
+  'living',
+  'classic',
+  'kitchen2',
+  'attic',
+  'kids',
+  'storage',
+  'matsuri',
+  'bathroom',
+  'graveyard',
+  'supermarket',
+  'amusement',
+  'f1',
+  'ice',
+  'jungle',
+  'oldhouse',
+  'ofuro',
+  'closet',
+];
+
+export const MAX_TOTAL_STARS = STAGE_ORDER.length * 3; // 54
+
+/**
+ * Tight, barely achievable target clear times (seconds) per stage.
+ * Procedural 960m courses take ~115.5s with zero boosts/hits,
+ * and ~101–107s with aggressive boost & turbo-cheese pickups and clean dodging.
+ */
+export const STAGE_TARGET_TIMES: Record<StageId, number> = {
+  kitchen: 106,
+  living: 26,
+  classic: 104,
+  kitchen2: 28,
+  attic: 109,
+  kids: 106,
+  storage: 109,
+  matsuri: 106,
+  bathroom: 106,
+  graveyard: 109,
+  supermarket: 104,
+  amusement: 104,
+  f1: 104,
+  ice: 109,
+  jungle: 109,
+  oldhouse: 109,
+  ofuro: 106,
+  closet: 106,
+};
+
+/**
+ * Computes exact tight target time for the active course geometry.
+ * GLB courses have variable lengths and speeds, so scale tightly from
+ * their actual measured length and speeds (~89% of baseline cruise time).
+ */
+export function computeStageTargetTime(
+  stageId: StageId,
+  courseLength: number,
+  isUsingGLB: boolean,
+  outSpeed?: number,
+  retSpeed?: number,
+): number {
+  if (isUsingGLB && courseLength > 20) {
+    const outAvg = (outSpeed ?? (stageId === 'living' ? 8.4 : stageId === 'kitchen2' ? 8.6 : 4.2)) * 1.045;
+    const retAvg = (retSpeed ?? (stageId === 'living' ? 8.8 : stageId === 'kitchen2' ? 9.0 : 4.4)) * 1.045;
+    const baseline = courseLength / outAvg + courseLength / retAvg;
+    return Math.max(15, Math.round(baseline * 0.89));
+  }
+  return STAGE_TARGET_TIMES[stageId] ?? 106;
+}
+
+export const EMPTY_STARS: StageStars = { goal: false, rank1: false, time: false };
+
+export const DEFAULT_HOUSE_LEVELS: Record<HouseSlot, number> = {
+  floor: 0,
+  wall: 0,
+  bed: 0,
+  rug: 0,
+  pantry: 0,
+  lighting: 0,
+};
+
+export function createEmptyProgress(): ProgressData {
+  return {
+    version: 1,
+    starsByStage: {},
+    spentStars: 0,
+    houseLevels: { ...DEFAULT_HOUSE_LEVELS },
+  };
+}
+
+function sanitizeLevel(val: unknown): number {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return 0;
+  return Math.max(0, Math.min(3, Math.floor(val)));
+}
+
+export function loadProgress(): ProgressData {
+  try {
+    const raw = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
+    if (!raw) return createEmptyProgress();
+    const parsed = JSON.parse(raw) as Partial<ProgressData> | null;
+    if (!parsed || typeof parsed !== 'object') return createEmptyProgress();
+
+    const starsByStage: Partial<Record<StageId, StageStars>> = {};
+    if (parsed.starsByStage && typeof parsed.starsByStage === 'object') {
+      for (const sid of STAGE_ORDER) {
+        const entry = parsed.starsByStage[sid];
+        if (entry && typeof entry === 'object') {
+          starsByStage[sid] = {
+            goal: Boolean(entry.goal),
+            rank1: Boolean(entry.rank1),
+            time: Boolean(entry.time),
+          };
+        }
+      }
+    }
+
+    const rawLevels = parsed.houseLevels as Partial<Record<HouseSlot, unknown>> | undefined;
+    const houseLevels: Record<HouseSlot, number> = {
+      floor: sanitizeLevel(rawLevels?.floor),
+      wall: sanitizeLevel(rawLevels?.wall),
+      bed: sanitizeLevel(rawLevels?.bed),
+      rug: sanitizeLevel(rawLevels?.rug),
+      pantry: sanitizeLevel(rawLevels?.pantry),
+      lighting: sanitizeLevel(rawLevels?.lighting),
+    };
+
+    const spentStars =
+      typeof parsed.spentStars === 'number' && Number.isFinite(parsed.spentStars)
+        ? Math.max(0, Math.floor(parsed.spentStars))
+        : 0;
+
+    return {
+      version: 1,
+      starsByStage,
+      spentStars,
+      houseLevels,
+    };
+  } catch {
+    return createEmptyProgress();
+  }
+}
+
+export function saveProgress(progress: ProgressData): void {
+  try {
+    window.localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(progress));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function getStageStars(progress: ProgressData, stageId: StageId): StageStars {
+  return progress.starsByStage[stageId] ?? EMPTY_STARS;
+}
+
+/**
+ * Stage 1 is always unlocked. Any subsequent stage unlocks once the nearest
+ * previous playable stage has been cleared at least once (goal === true).
+ */
+export function isStageUnlocked(
+  progress: ProgressData,
+  stageId: StageId,
+  livingCourseReady: boolean,
+  kitchen2CourseReady: boolean,
+): boolean {
+  const idx = STAGE_ORDER.indexOf(stageId);
+  if (idx <= 0) return true;
+  if (getStageStars(progress, stageId).goal) return true;
+
+  for (let i = idx - 1; i >= 0; i -= 1) {
+    const prevId = STAGE_ORDER[i];
+    if (prevId === 'living' && !livingCourseReady) continue;
+    if (prevId === 'kitchen2' && !kitchen2CourseReady) continue;
+    return getStageStars(progress, prevId).goal;
+  }
+  return true;
+}
+
+export function countStageStars(stars: StageStars): number {
+  return (stars.goal ? 1 : 0) + (stars.rank1 ? 1 : 0) + (stars.time ? 1 : 0);
+}
+
+export function countTotalEarnedStars(progress: ProgressData): number {
+  let total = 0;
+  for (const sid of STAGE_ORDER) {
+    total += countStageStars(getStageStars(progress, sid));
+  }
+  return total;
+}
+
+export function getAvailableStars(progress: ProgressData): number {
+  return Math.max(0, countTotalEarnedStars(progress) - progress.spentStars);
+}
+
+/**
+ * Evaluates the 3 race star conditions (goal / rank1 / time).
+ * Each condition can ONLY be earned once per stage forever.
+ */
+export function recordRaceStars(
+  stageId: StageId,
+  finalRank: number,
+  elapsedSec: number,
+  targetTimeSec: number,
+): RaceStarAward {
+  const progress = loadProgress();
+  const prev = getStageStars(progress, stageId);
+
+  const achieved: StageStars = {
+    goal: true,
+    rank1: finalRank === 1,
+    time: elapsedSec <= targetTimeSec,
+  };
+
+  const newlyEarned: StageStars = {
+    goal: achieved.goal && !prev.goal,
+    rank1: achieved.rank1 && !prev.rank1,
+    time: achieved.time && !prev.time,
+  };
+
+  const alreadyEarned: StageStars = {
+    goal: achieved.goal && prev.goal,
+    rank1: achieved.rank1 && prev.rank1,
+    time: achieved.time && prev.time,
+  };
+
+  const gainedCount = countStageStars(newlyEarned);
+
+  if (gainedCount > 0) {
+    progress.starsByStage[stageId] = {
+      goal: prev.goal || achieved.goal,
+      rank1: prev.rank1 || achieved.rank1,
+      time: prev.time || achieved.time,
+    };
+    saveProgress(progress);
+  }
+
+  return {
+    stageId,
+    targetTimeSec,
+    elapsedSec,
+    finalRank,
+    achieved,
+    newlyEarned,
+    alreadyEarned,
+    gainedCount,
+    totalEarnedStars: countTotalEarnedStars(progress),
+    availableStars: getAvailableStars(progress),
+  };
+}
+
+export function upgradeHouseSlot(
+  progress: ProgressData,
+  slot: HouseSlot,
+  cost: number,
+): ProgressData | null {
+  const currentLevel = progress.houseLevels[slot] ?? 0;
+  if (currentLevel >= 3) return null;
+  if (getAvailableStars(progress) < cost) return null;
+
+  const next: ProgressData = {
+    ...progress,
+    spentStars: progress.spentStars + cost,
+    houseLevels: {
+      ...progress.houseLevels,
+      [slot]: currentLevel + 1,
+    },
+  };
+  saveProgress(next);
+  return next;
+}

@@ -1,0 +1,1511 @@
+import * as THREE from 'three';
+import type { StageId } from './types';
+
+export type EnvFamily =
+  | 'warmSun'
+  | 'amberCozy'
+  | 'coolCrisp'
+  | 'nightNeon'
+  | 'forestMist'
+  | 'arcticIce'
+  | 'spookyNight';
+
+export interface StageLightingMood {
+  bgColor: number;
+  fogColor: number;
+  fogDensity: number;
+  keyColor: number;
+  keyIntensity: number;
+  /** Offset relative to player look target */
+  keyOffset: readonly [number, number, number];
+  hemiSky: number;
+  hemiGround: number;
+  hemiIntensity: number;
+  /** Opposite-side soft indirect bounce light (wall/floor color bleed, no shadows) */
+  fillColor: number;
+  fillIntensity: number;
+  fillOffset: readonly [number, number, number];
+  rimColor: number;
+  rimIntensity: number;
+  rimOffset: readonly [number, number, number];
+  envFamily: EnvFamily;
+  envIntensity: number;
+  exposure: number;
+  shaftColor: number;
+  shaftOpacity: number;
+  haloColor: number;
+  haloOpacity: number;
+  dustColor: number;
+  dustOpacity: number;
+}
+
+interface EnvRecipe {
+  zenith: number;
+  midWall: number;
+  floor: number;
+  keyPanel: number;
+  keyStrength: number;
+  fillPanel: number;
+  fillStrength: number;
+  accentStrip: number;
+  accentStrength: number;
+  bg: number;
+}
+
+const ENV_RECIPES: Record<EnvFamily, EnvRecipe> = {
+  warmSun: {
+    zenith: 0xdbeeff,
+    midWall: 0xf4e3ca,
+    floor: 0x8f6239,
+    keyPanel: 0xfff3d4,
+    keyStrength: 4.8,
+    fillPanel: 0xcfe4ff,
+    fillStrength: 1.85,
+    accentStrip: 0xffffff,
+    accentStrength: 2.6,
+    bg: 0xe9d8bc,
+  },
+  amberCozy: {
+    zenith: 0xffe4bc,
+    midWall: 0xcfa476,
+    floor: 0x6b4328,
+    keyPanel: 0xffd292,
+    keyStrength: 4.2,
+    fillPanel: 0xaab8d8,
+    fillStrength: 1.5,
+    accentStrip: 0xffebc2,
+    accentStrength: 2.1,
+    bg: 0x9b7654,
+  },
+  coolCrisp: {
+    zenith: 0xebf6ff,
+    midWall: 0xdcebf0,
+    floor: 0x7b9199,
+    keyPanel: 0xffffff,
+    keyStrength: 4.4,
+    fillPanel: 0xd4f0f5,
+    fillStrength: 2.1,
+    accentStrip: 0xeefaff,
+    accentStrength: 2.8,
+    bg: 0xd2e4ea,
+  },
+  nightNeon: {
+    zenith: 0x263259,
+    midWall: 0x352c4d,
+    floor: 0x1b1a2a,
+    keyPanel: 0xffd49e,
+    keyStrength: 3.9,
+    fillPanel: 0x6aa8ff,
+    fillStrength: 1.9,
+    accentStrip: 0xff8c66,
+    accentStrength: 2.4,
+    bg: 0x22253f,
+  },
+  forestMist: {
+    zenith: 0xcfead0,
+    midWall: 0x5c8459,
+    floor: 0x3b4e2b,
+    keyPanel: 0xfff0b8,
+    keyStrength: 4.5,
+    fillPanel: 0x8cc29e,
+    fillStrength: 1.75,
+    accentStrip: 0xeaf7cf,
+    accentStrength: 2.0,
+    bg: 0x456b48,
+  },
+  arcticIce: {
+    zenith: 0xe2f5ff,
+    midWall: 0xb6dcf5,
+    floor: 0x6fa6cf,
+    keyPanel: 0xf4fbff,
+    keyStrength: 4.6,
+    fillPanel: 0x89c7f2,
+    fillStrength: 2.2,
+    accentStrip: 0xffffff,
+    accentStrength: 3.1,
+    bg: 0xaad4f0,
+  },
+  spookyNight: {
+    zenith: 0x2c365c,
+    midWall: 0x2a223b,
+    floor: 0x1a1521,
+    keyPanel: 0xc8daf7,
+    keyStrength: 3.4,
+    fillPanel: 0x7d6ca3,
+    fillStrength: 1.45,
+    accentStrip: 0xdcc4f2,
+    accentStrength: 1.9,
+    bg: 0x1b1729,
+  },
+};
+
+const BASE_MOODS: Record<StageId, { out: StageLightingMood; ret: StageLightingMood }> = {
+  kitchen: {
+    out: {
+      bgColor: 0xf4e3c6,
+      fogColor: 0xf2dfc0,
+      fogDensity: 0.0102,
+      keyColor: 0xfff0d1,
+      keyIntensity: 2.35,
+      keyOffset: [-17, 25, 16],
+      hemiSky: 0xdceeff,
+      hemiGround: 0x9c6a3e,
+      hemiIntensity: 0.88,
+      fillColor: 0xc8e0ff,
+      fillIntensity: 0.56,
+      fillOffset: [18, 9, 10],
+      rimColor: 0xffd79e,
+      rimIntensity: 0.78,
+      rimOffset: [14, 13, -24],
+      envFamily: 'warmSun',
+      envIntensity: 1.0,
+      exposure: 1.04,
+      shaftColor: 0xfff0c8,
+      shaftOpacity: 0.085,
+      haloColor: 0xffe8b0,
+      haloOpacity: 0.28,
+      dustColor: 0xfff3c8,
+      dustOpacity: 0.44,
+    },
+    ret: {
+      bgColor: 0xe7c59c,
+      fogColor: 0xe0b587,
+      fogDensity: 0.0114,
+      keyColor: 0xffc88f,
+      keyIntensity: 2.15,
+      keyOffset: [-20, 17, 14],
+      hemiSky: 0xffdfc2,
+      hemiGround: 0x7c4825,
+      hemiIntensity: 0.78,
+      fillColor: 0x9cb9e8,
+      fillIntensity: 0.52,
+      fillOffset: [18, 8, 12],
+      rimColor: 0xff9e5e,
+      rimIntensity: 0.96,
+      rimOffset: [14, 11, -24],
+      envFamily: 'amberCozy',
+      envIntensity: 0.95,
+      exposure: 1.02,
+      shaftColor: 0xffcf94,
+      shaftOpacity: 0.1,
+      haloColor: 0xffbe7a,
+      haloOpacity: 0.34,
+      dustColor: 0xffdca8,
+      dustOpacity: 0.46,
+    },
+  },
+  living: {
+    out: {
+      bgColor: 0xece0cc,
+      fogColor: 0xe9dbc4,
+      fogDensity: 0.008,
+      keyColor: 0xffefd0,
+      keyIntensity: 2.3,
+      keyOffset: [-18, 24, 16],
+      hemiSky: 0xe3efff,
+      hemiGround: 0x8f6644,
+      hemiIntensity: 0.86,
+      fillColor: 0xd0e2fa,
+      fillIntensity: 0.54,
+      fillOffset: [18, 10, 10],
+      rimColor: 0xffdfad,
+      rimIntensity: 0.74,
+      rimOffset: [12, 12, -24],
+      envFamily: 'warmSun',
+      envIntensity: 0.98,
+      exposure: 1.05,
+      shaftColor: 0xfff0cc,
+      shaftOpacity: 0.075,
+      haloColor: 0xffe8b8,
+      haloOpacity: 0.25,
+      dustColor: 0xfff4d4,
+      dustOpacity: 0.4,
+    },
+    ret: {
+      bgColor: 0xdfb48a,
+      fogColor: 0xd8a879,
+      fogDensity: 0.0092,
+      keyColor: 0xffc68c,
+      keyIntensity: 2.1,
+      keyOffset: [-20, 16, 14],
+      hemiSky: 0xffdac2,
+      hemiGround: 0x704328,
+      hemiIntensity: 0.76,
+      fillColor: 0x99b6e6,
+      fillIntensity: 0.5,
+      fillOffset: [18, 9, 12],
+      rimColor: 0xffa66b,
+      rimIntensity: 0.92,
+      rimOffset: [12, 10, -24],
+      envFamily: 'amberCozy',
+      envIntensity: 0.94,
+      exposure: 1.03,
+      shaftColor: 0xffcf94,
+      shaftOpacity: 0.095,
+      haloColor: 0xffb878,
+      haloOpacity: 0.32,
+      dustColor: 0xffdcae,
+      dustOpacity: 0.44,
+    },
+  },
+  classic: {
+    out: {
+      bgColor: 0xf4e3c6,
+      fogColor: 0xf2dfc0,
+      fogDensity: 0.0078,
+      keyColor: 0xfff1d6,
+      keyIntensity: 2.32,
+      keyOffset: [-17, 25, 16],
+      hemiSky: 0xdceeff,
+      hemiGround: 0x9a693d,
+      hemiIntensity: 0.86,
+      fillColor: 0xc8e2ff,
+      fillIntensity: 0.56,
+      fillOffset: [18, 9, 10],
+      rimColor: 0xffe0ad,
+      rimIntensity: 0.75,
+      rimOffset: [14, 13, -24],
+      envFamily: 'warmSun',
+      envIntensity: 1.0,
+      exposure: 1.04,
+      shaftColor: 0xfff0c8,
+      shaftOpacity: 0.08,
+      haloColor: 0xffe8b0,
+      haloOpacity: 0.26,
+      dustColor: 0xfff4cf,
+      dustOpacity: 0.42,
+    },
+    ret: {
+      bgColor: 0xe7c59c,
+      fogColor: 0xdfb486,
+      fogDensity: 0.009,
+      keyColor: 0xffc88f,
+      keyIntensity: 2.12,
+      keyOffset: [-20, 17, 14],
+      hemiSky: 0xffdec2,
+      hemiGround: 0x7b4725,
+      hemiIntensity: 0.76,
+      fillColor: 0x9db9e8,
+      fillIntensity: 0.5,
+      fillOffset: [18, 8, 12],
+      rimColor: 0xffa060,
+      rimIntensity: 0.94,
+      rimOffset: [14, 11, -24],
+      envFamily: 'amberCozy',
+      envIntensity: 0.94,
+      exposure: 1.02,
+      shaftColor: 0xffcf94,
+      shaftOpacity: 0.095,
+      haloColor: 0xffbe7a,
+      haloOpacity: 0.34,
+      dustColor: 0xffdca8,
+      dustOpacity: 0.46,
+    },
+  },
+  kitchen2: {
+    out: {
+      bgColor: 0xf2e4cf,
+      fogColor: 0xefe0c8,
+      fogDensity: 0.0082,
+      keyColor: 0xfff2d8,
+      keyIntensity: 2.34,
+      keyOffset: [-17, 26, 16],
+      hemiSky: 0xdcedff,
+      hemiGround: 0x96673f,
+      hemiIntensity: 0.88,
+      fillColor: 0xcbe1ff,
+      fillIntensity: 0.58,
+      fillOffset: [18, 9, 10],
+      rimColor: 0xffdca3,
+      rimIntensity: 0.78,
+      rimOffset: [14, 13, -24],
+      envFamily: 'warmSun',
+      envIntensity: 1.02,
+      exposure: 1.04,
+      shaftColor: 0xfff1cc,
+      shaftOpacity: 0.085,
+      haloColor: 0xffeab5,
+      haloOpacity: 0.28,
+      dustColor: 0xfff4d0,
+      dustOpacity: 0.42,
+    },
+    ret: {
+      bgColor: 0xe5be95,
+      fogColor: 0xddaf82,
+      fogDensity: 0.0094,
+      keyColor: 0xffc891,
+      keyIntensity: 2.15,
+      keyOffset: [-20, 17, 14],
+      hemiSky: 0xffdcc0,
+      hemiGround: 0x7a4826,
+      hemiIntensity: 0.78,
+      fillColor: 0x9db8e6,
+      fillIntensity: 0.52,
+      fillOffset: [18, 8, 12],
+      rimColor: 0xffa062,
+      rimIntensity: 0.96,
+      rimOffset: [14, 11, -24],
+      envFamily: 'amberCozy',
+      envIntensity: 0.96,
+      exposure: 1.02,
+      shaftColor: 0xffcf94,
+      shaftOpacity: 0.1,
+      haloColor: 0xffbc78,
+      haloOpacity: 0.34,
+      dustColor: 0xffdca8,
+      dustOpacity: 0.45,
+    },
+  },
+  attic: {
+    out: {
+      bgColor: 0x5c4736,
+      fogColor: 0x543f2f,
+      fogDensity: 0.0088,
+      keyColor: 0xffe0a3,
+      keyIntensity: 2.55,
+      keyOffset: [-16, 22, 12],
+      hemiSky: 0xd4b690,
+      hemiGround: 0x3b2618,
+      hemiIntensity: 0.72,
+      fillColor: 0x8ea4c9,
+      fillIntensity: 0.45,
+      fillOffset: [16, 8, 10],
+      rimColor: 0xffc97d,
+      rimIntensity: 0.9,
+      rimOffset: [12, 12, -22],
+      envFamily: 'amberCozy',
+      envIntensity: 0.88,
+      exposure: 1.12,
+      shaftColor: 0xffdc96,
+      shaftOpacity: 0.11,
+      haloColor: 0xffcb7a,
+      haloOpacity: 0.3,
+      dustColor: 0xffe9b5,
+      dustOpacity: 0.55,
+    },
+    ret: {
+      bgColor: 0x432b22,
+      fogColor: 0x3c251d,
+      fogDensity: 0.01,
+      keyColor: 0xffba78,
+      keyIntensity: 2.35,
+      keyOffset: [-18, 16, 12],
+      hemiSky: 0xc2987c,
+      hemiGround: 0x2b1710,
+      hemiIntensity: 0.68,
+      fillColor: 0x7d96c4,
+      fillIntensity: 0.48,
+      fillOffset: [16, 8, 10],
+      rimColor: 0xff9254,
+      rimIntensity: 1.02,
+      rimOffset: [12, 10, -22],
+      envFamily: 'amberCozy',
+      envIntensity: 0.82,
+      exposure: 1.14,
+      shaftColor: 0xffc07a,
+      shaftOpacity: 0.11,
+      haloColor: 0xffa860,
+      haloOpacity: 0.32,
+      dustColor: 0xffd7a0,
+      dustOpacity: 0.55,
+    },
+  },
+  kids: {
+    out: {
+      bgColor: 0xf7e3c8,
+      fogColor: 0xf5e0c4,
+      fogDensity: 0.0064,
+      keyColor: 0xfff5de,
+      keyIntensity: 2.32,
+      keyOffset: [-16, 26, 16],
+      hemiSky: 0xdef2ff,
+      hemiGround: 0xb5865a,
+      hemiIntensity: 0.92,
+      fillColor: 0xffe2d6,
+      fillIntensity: 0.54,
+      fillOffset: [18, 10, 12],
+      rimColor: 0xb5e0ff,
+      rimIntensity: 0.72,
+      rimOffset: [14, 13, -24],
+      envFamily: 'warmSun',
+      envIntensity: 1.0,
+      exposure: 1.03,
+      shaftColor: 0xfff4d4,
+      shaftOpacity: 0.072,
+      haloColor: 0xffedc4,
+      haloOpacity: 0.22,
+      dustColor: 0xfff6d8,
+      dustOpacity: 0.38,
+    },
+    ret: {
+      bgColor: 0xe9bfa0,
+      fogColor: 0xe2b390,
+      fogDensity: 0.0074,
+      keyColor: 0xffca96,
+      keyIntensity: 2.15,
+      keyOffset: [-19, 17, 14],
+      hemiSky: 0xffd9c4,
+      hemiGround: 0x8a5438,
+      hemiIntensity: 0.8,
+      fillColor: 0xa8c2f0,
+      fillIntensity: 0.5,
+      fillOffset: [18, 9, 12],
+      rimColor: 0xffa67a,
+      rimIntensity: 0.9,
+      rimOffset: [14, 11, -24],
+      envFamily: 'amberCozy',
+      envIntensity: 0.94,
+      exposure: 1.03,
+      shaftColor: 0xffcf9c,
+      shaftOpacity: 0.088,
+      haloColor: 0xffbe8a,
+      haloOpacity: 0.28,
+      dustColor: 0xffdfbc,
+      dustOpacity: 0.42,
+    },
+  },
+  storage: {
+    out: {
+      bgColor: 0x434b52,
+      fogColor: 0x3b434a,
+      fogDensity: 0.0082,
+      keyColor: 0xedf2f5,
+      keyIntensity: 2.5,
+      keyOffset: [-14, 24, 12],
+      hemiSky: 0xbacbd6,
+      hemiGround: 0x3e444a,
+      hemiIntensity: 0.78,
+      fillColor: 0x8ca9bd,
+      fillIntensity: 0.5,
+      fillOffset: [16, 8, 10],
+      rimColor: 0xd0e8f5,
+      rimIntensity: 0.86,
+      rimOffset: [12, 12, -22],
+      envFamily: 'coolCrisp',
+      envIntensity: 0.92,
+      exposure: 1.12,
+      shaftColor: 0xdcebf5,
+      shaftOpacity: 0.068,
+      haloColor: 0xcbe0ed,
+      haloOpacity: 0.22,
+      dustColor: 0xdce6ed,
+      dustOpacity: 0.44,
+    },
+    ret: {
+      bgColor: 0x362423,
+      fogColor: 0x30201f,
+      fogDensity: 0.0094,
+      keyColor: 0xffcfad,
+      keyIntensity: 2.25,
+      keyOffset: [-18, 18, 12],
+      hemiSky: 0xc9a8a0,
+      hemiGround: 0x33201e,
+      hemiIntensity: 0.72,
+      fillColor: 0x7c9dc2,
+      fillIntensity: 0.5,
+      fillOffset: [16, 8, 10],
+      rimColor: 0xff926b,
+      rimIntensity: 0.96,
+      rimOffset: [12, 10, -22],
+      envFamily: 'amberCozy',
+      envIntensity: 0.86,
+      exposure: 1.14,
+      shaftColor: 0xffc6a3,
+      shaftOpacity: 0.08,
+      haloColor: 0xffaa85,
+      haloOpacity: 0.26,
+      dustColor: 0xffd5c0,
+      dustOpacity: 0.46,
+    },
+  },
+  matsuri: {
+    out: {
+      bgColor: 0x1e2240,
+      fogColor: 0x1b1e38,
+      fogDensity: 0.0062,
+      keyColor: 0xffcf88,
+      keyIntensity: 2.4,
+      keyOffset: [-16, 20, 14],
+      hemiSky: 0x4d5ea3,
+      hemiGround: 0x6b3e24,
+      hemiIntensity: 0.78,
+      fillColor: 0xffa65c,
+      fillIntensity: 0.55,
+      fillOffset: [16, 8, 10],
+      rimColor: 0x78aaff,
+      rimIntensity: 0.95,
+      rimOffset: [14, 12, -22],
+      envFamily: 'nightNeon',
+      envIntensity: 0.95,
+      exposure: 1.14,
+      shaftColor: 0xffc573,
+      shaftOpacity: 0.06,
+      haloColor: 0xffb35c,
+      haloOpacity: 0.28,
+      dustColor: 0xffd996,
+      dustOpacity: 0.48,
+    },
+    ret: {
+      bgColor: 0x261a32,
+      fogColor: 0x22152c,
+      fogDensity: 0.0072,
+      keyColor: 0xffb66b,
+      keyIntensity: 2.25,
+      keyOffset: [-18, 17, 14],
+      hemiSky: 0x6e478c,
+      hemiGround: 0x5c2e1c,
+      hemiIntensity: 0.76,
+      fillColor: 0xff8d52,
+      fillIntensity: 0.54,
+      fillOffset: [16, 8, 10],
+      rimColor: 0x80a8ff,
+      rimIntensity: 1.0,
+      rimOffset: [14, 10, -22],
+      envFamily: 'nightNeon',
+      envIntensity: 0.96,
+      exposure: 1.15,
+      shaftColor: 0xffb570,
+      shaftOpacity: 0.068,
+      haloColor: 0xff9d54,
+      haloOpacity: 0.3,
+      dustColor: 0xffcf8f,
+      dustOpacity: 0.5,
+    },
+  },
+  bathroom: {
+    out: {
+      bgColor: 0xdff2f2,
+      fogColor: 0xd8eded,
+      fogDensity: 0.006,
+      keyColor: 0xfaffff,
+      keyIntensity: 2.22,
+      keyOffset: [-14, 26, 16],
+      hemiSky: 0xebffff,
+      hemiGround: 0x7e9da3,
+      hemiIntensity: 0.94,
+      fillColor: 0xc2e8ed,
+      fillIntensity: 0.62,
+      fillOffset: [18, 10, 12],
+      rimColor: 0xd1f5ff,
+      rimIntensity: 0.72,
+      rimOffset: [14, 13, -24],
+      envFamily: 'coolCrisp',
+      envIntensity: 1.05,
+      exposure: 0.99,
+      shaftColor: 0xe6fbff,
+      shaftOpacity: 0.06,
+      haloColor: 0xdff7fa,
+      haloOpacity: 0.2,
+      dustColor: 0xebfafa,
+      dustOpacity: 0.34,
+    },
+    ret: {
+      bgColor: 0xbfd4dc,
+      fogColor: 0xb6ccd6,
+      fogDensity: 0.0068,
+      keyColor: 0xe4f0f7,
+      keyIntensity: 2.05,
+      keyOffset: [-17, 19, 14],
+      hemiSky: 0xd4e8f2,
+      hemiGround: 0x627c85,
+      hemiIntensity: 0.85,
+      fillColor: 0x9ec9d9,
+      fillIntensity: 0.56,
+      fillOffset: [18, 9, 12],
+      rimColor: 0xb2e1f5,
+      rimIntensity: 0.84,
+      rimOffset: [14, 11, -24],
+      envFamily: 'coolCrisp',
+      envIntensity: 1.0,
+      exposure: 1.01,
+      shaftColor: 0xd6f0fa,
+      shaftOpacity: 0.065,
+      haloColor: 0xc8e7f2,
+      haloOpacity: 0.24,
+      dustColor: 0xe2f3f7,
+      dustOpacity: 0.38,
+    },
+  },
+  graveyard: {
+    out: {
+      bgColor: 0x161224,
+      fogColor: 0x181329,
+      fogDensity: 0.0082,
+      keyColor: 0xbfd2f5,
+      keyIntensity: 2.25,
+      keyOffset: [-18, 22, 12],
+      hemiSky: 0x4b5685,
+      hemiGround: 0x261f33,
+      hemiIntensity: 0.72,
+      fillColor: 0x806ba3,
+      fillIntensity: 0.48,
+      fillOffset: [16, 8, 10],
+      rimColor: 0x9cc0ff,
+      rimIntensity: 1.05,
+      rimOffset: [12, 12, -22],
+      envFamily: 'spookyNight',
+      envIntensity: 0.9,
+      exposure: 1.18,
+      shaftColor: 0x9fb8eb,
+      shaftOpacity: 0.075,
+      haloColor: 0xb4cbf5,
+      haloOpacity: 0.32,
+      dustColor: 0xc4d4f7,
+      dustOpacity: 0.42,
+    },
+    ret: {
+      bgColor: 0x220e1e,
+      fogColor: 0x240f21,
+      fogDensity: 0.009,
+      keyColor: 0xdfa6dc,
+      keyIntensity: 2.15,
+      keyOffset: [-18, 18, 12],
+      hemiSky: 0x6b3e6e,
+      hemiGround: 0x2b1224,
+      hemiIntensity: 0.7,
+      fillColor: 0x7087c2,
+      fillIntensity: 0.5,
+      fillOffset: [16, 8, 10],
+      rimColor: 0xff8fc7,
+      rimIntensity: 1.06,
+      rimOffset: [12, 10, -22],
+      envFamily: 'spookyNight',
+      envIntensity: 0.92,
+      exposure: 1.18,
+      shaftColor: 0xd999d6,
+      shaftOpacity: 0.075,
+      haloColor: 0xd98cc9,
+      haloOpacity: 0.3,
+      dustColor: 0xebbde8,
+      dustOpacity: 0.46,
+    },
+  },
+  supermarket: {
+    out: {
+      bgColor: 0xeef4f8,
+      fogColor: 0xe9f0f5,
+      fogDensity: 0.0048,
+      keyColor: 0xffffff,
+      keyIntensity: 2.25,
+      keyOffset: [-12, 28, 16],
+      hemiSky: 0xf4f9ff,
+      hemiGround: 0x9fa8b0,
+      hemiIntensity: 0.95,
+      fillColor: 0xdfeef7,
+      fillIntensity: 0.64,
+      fillOffset: [16, 12, 12],
+      rimColor: 0xe6f2ff,
+      rimIntensity: 0.68,
+      rimOffset: [14, 14, -22],
+      envFamily: 'coolCrisp',
+      envIntensity: 1.06,
+      exposure: 0.98,
+      shaftColor: 0xf0f7ff,
+      shaftOpacity: 0.045,
+      haloColor: 0xf2f8ff,
+      haloOpacity: 0.16,
+      dustColor: 0xf2f7fc,
+      dustOpacity: 0.28,
+    },
+    ret: {
+      bgColor: 0xdce2ea,
+      fogColor: 0xd4dbe5,
+      fogDensity: 0.0056,
+      keyColor: 0xffefe0,
+      keyIntensity: 2.1,
+      keyOffset: [-16, 20, 14],
+      hemiSky: 0xe6ecf5,
+      hemiGround: 0x878d99,
+      hemiIntensity: 0.88,
+      fillColor: 0xc2d5e8,
+      fillIntensity: 0.56,
+      fillOffset: [16, 10, 12],
+      rimColor: 0xffc899,
+      rimIntensity: 0.8,
+      rimOffset: [14, 12, -22],
+      envFamily: 'coolCrisp',
+      envIntensity: 1.0,
+      exposure: 1.0,
+      shaftColor: 0xffebd6,
+      shaftOpacity: 0.055,
+      haloColor: 0xffe0c4,
+      haloOpacity: 0.2,
+      dustColor: 0xfff0e0,
+      dustOpacity: 0.34,
+    },
+  },
+  amusement: {
+    out: {
+      bgColor: 0x2f3b6e,
+      fogColor: 0x2b3666,
+      fogDensity: 0.0052,
+      keyColor: 0xffe5b8,
+      keyIntensity: 2.35,
+      keyOffset: [-16, 22, 14],
+      hemiSky: 0x708ad4,
+      hemiGround: 0x633b66,
+      hemiIntensity: 0.82,
+      fillColor: 0xff9ec7,
+      fillIntensity: 0.52,
+      fillOffset: [16, 9, 10],
+      rimColor: 0x7ce4ff,
+      rimIntensity: 0.98,
+      rimOffset: [14, 12, -22],
+      envFamily: 'nightNeon',
+      envIntensity: 1.02,
+      exposure: 1.1,
+      shaftColor: 0xffdfa8,
+      shaftOpacity: 0.055,
+      haloColor: 0xffcb99,
+      haloOpacity: 0.26,
+      dustColor: 0xffe6ba,
+      dustOpacity: 0.42,
+    },
+    ret: {
+      bgColor: 0x3d2247,
+      fogColor: 0x381e42,
+      fogDensity: 0.006,
+      keyColor: 0xffc494,
+      keyIntensity: 2.2,
+      keyOffset: [-18, 18, 14],
+      hemiSky: 0x995ca8,
+      hemiGround: 0x4f2440,
+      hemiIntensity: 0.78,
+      fillColor: 0x7ab4ff,
+      fillIntensity: 0.54,
+      fillOffset: [16, 9, 10],
+      rimColor: 0xff85c0,
+      rimIntensity: 1.02,
+      rimOffset: [14, 11, -22],
+      envFamily: 'nightNeon',
+      envIntensity: 1.02,
+      exposure: 1.12,
+      shaftColor: 0xffc299,
+      shaftOpacity: 0.062,
+      haloColor: 0xff9ec7,
+      haloOpacity: 0.28,
+      dustColor: 0xffd2b8,
+      dustOpacity: 0.44,
+    },
+  },
+  f1: {
+    out: {
+      bgColor: 0x1b243b,
+      fogColor: 0x1a2238,
+      fogDensity: 0.005,
+      keyColor: 0xf0f6ff,
+      keyIntensity: 2.55,
+      keyOffset: [-14, 24, 16],
+      hemiSky: 0x5c75b0,
+      hemiGround: 0x2a2f3d,
+      hemiIntensity: 0.78,
+      fillColor: 0x82b3ff,
+      fillIntensity: 0.56,
+      fillOffset: [16, 9, 10],
+      rimColor: 0xffa66b,
+      rimIntensity: 0.96,
+      rimOffset: [14, 12, -22],
+      envFamily: 'nightNeon',
+      envIntensity: 1.12,
+      exposure: 1.12,
+      shaftColor: 0xd4e6ff,
+      shaftOpacity: 0.055,
+      haloColor: 0xbfd8ff,
+      haloOpacity: 0.24,
+      dustColor: 0xdceaff,
+      dustOpacity: 0.36,
+    },
+    ret: {
+      bgColor: 0x1f1930,
+      fogColor: 0x1b162b,
+      fogDensity: 0.0058,
+      keyColor: 0xd8e6ff,
+      keyIntensity: 2.38,
+      keyOffset: [-16, 20, 14],
+      hemiSky: 0x625799,
+      hemiGround: 0x2c2036,
+      hemiIntensity: 0.76,
+      fillColor: 0xff8f6e,
+      fillIntensity: 0.52,
+      fillOffset: [16, 9, 10],
+      rimColor: 0x7ab8ff,
+      rimIntensity: 1.0,
+      rimOffset: [14, 11, -22],
+      envFamily: 'nightNeon',
+      envIntensity: 1.12,
+      exposure: 1.14,
+      shaftColor: 0xc2d8ff,
+      shaftOpacity: 0.06,
+      haloColor: 0xaac4ff,
+      haloOpacity: 0.26,
+      dustColor: 0xcfe0ff,
+      dustOpacity: 0.38,
+    },
+  },
+  ice: {
+    out: {
+      bgColor: 0xc2e6fa,
+      fogColor: 0xbae0f7,
+      fogDensity: 0.0058,
+      keyColor: 0xf2fbff,
+      keyIntensity: 2.25,
+      keyOffset: [-16, 24, 16],
+      hemiSky: 0xe3f6ff,
+      hemiGround: 0x6ba8d1,
+      hemiIntensity: 0.92,
+      fillColor: 0x9cd3f5,
+      fillIntensity: 0.6,
+      fillOffset: [18, 10, 12],
+      rimColor: 0xffffff,
+      rimIntensity: 0.88,
+      rimOffset: [14, 13, -24],
+      envFamily: 'arcticIce',
+      envIntensity: 1.12,
+      exposure: 0.99,
+      shaftColor: 0xdbf4ff,
+      shaftOpacity: 0.072,
+      haloColor: 0xe0f6ff,
+      haloOpacity: 0.26,
+      dustColor: 0xe8f8ff,
+      dustOpacity: 0.44,
+    },
+    ret: {
+      bgColor: 0x6f8db5,
+      fogColor: 0x6683ab,
+      fogDensity: 0.0068,
+      keyColor: 0xc2def7,
+      keyIntensity: 2.15,
+      keyOffset: [-18, 18, 14],
+      hemiSky: 0x8fb6db,
+      hemiGround: 0x3b587d,
+      hemiIntensity: 0.84,
+      fillColor: 0x86c4f0,
+      fillIntensity: 0.54,
+      fillOffset: [18, 9, 12],
+      rimColor: 0xa6e8ff,
+      rimIntensity: 0.96,
+      rimOffset: [14, 11, -24],
+      envFamily: 'arcticIce',
+      envIntensity: 1.06,
+      exposure: 1.06,
+      shaftColor: 0xb0dbff,
+      shaftOpacity: 0.082,
+      haloColor: 0xb8d9fa,
+      haloOpacity: 0.3,
+      dustColor: 0xd4ecff,
+      dustOpacity: 0.48,
+    },
+  },
+  jungle: {
+    out: {
+      bgColor: 0x3b6e44,
+      fogColor: 0x396941,
+      fogDensity: 0.0072,
+      keyColor: 0xfff0c2,
+      keyIntensity: 2.48,
+      keyOffset: [-16, 26, 14],
+      hemiSky: 0xc9ebba,
+      hemiGround: 0x3b4d24,
+      hemiIntensity: 0.84,
+      fillColor: 0x88bf8e,
+      fillIntensity: 0.54,
+      fillOffset: [18, 9, 10],
+      rimColor: 0xd4f08e,
+      rimIntensity: 0.88,
+      rimOffset: [14, 12, -22],
+      envFamily: 'forestMist',
+      envIntensity: 0.96,
+      exposure: 1.08,
+      shaftColor: 0xfff0a8,
+      shaftOpacity: 0.095,
+      haloColor: 0xffe494,
+      haloOpacity: 0.28,
+      dustColor: 0xeeffc4,
+      dustOpacity: 0.46,
+    },
+    ret: {
+      bgColor: 0x2c4727,
+      fogColor: 0x284023,
+      fogDensity: 0.0082,
+      keyColor: 0xffd196,
+      keyIntensity: 2.28,
+      keyOffset: [-18, 17, 14],
+      hemiSky: 0x9ec48e,
+      hemiGround: 0x2e3319,
+      hemiIntensity: 0.78,
+      fillColor: 0x6ba68a,
+      fillIntensity: 0.5,
+      fillOffset: [18, 8, 12],
+      rimColor: 0xffb366,
+      rimIntensity: 0.96,
+      rimOffset: [14, 11, -22],
+      envFamily: 'forestMist',
+      envIntensity: 0.9,
+      exposure: 1.1,
+      shaftColor: 0xffcf88,
+      shaftOpacity: 0.095,
+      haloColor: 0xffb86b,
+      haloOpacity: 0.3,
+      dustColor: 0xffe6a6,
+      dustOpacity: 0.48,
+    },
+  },
+  oldhouse: {
+    out: {
+      bgColor: 0x262129,
+      fogColor: 0x231e26,
+      fogDensity: 0.0082,
+      keyColor: 0xcbd5f0,
+      keyIntensity: 2.15,
+      keyOffset: [-17, 22, 12],
+      hemiSky: 0x6d688a,
+      hemiGround: 0x332620,
+      hemiIntensity: 0.74,
+      fillColor: 0x9183b0,
+      fillIntensity: 0.46,
+      fillOffset: [16, 8, 10],
+      rimColor: 0xaec4f5,
+      rimIntensity: 0.98,
+      rimOffset: [12, 12, -22],
+      envFamily: 'spookyNight',
+      envIntensity: 0.88,
+      exposure: 1.16,
+      shaftColor: 0xb0bfe8,
+      shaftOpacity: 0.075,
+      haloColor: 0xb8c7ed,
+      haloOpacity: 0.28,
+      dustColor: 0xd0d6ed,
+      dustOpacity: 0.46,
+    },
+    ret: {
+      bgColor: 0x1d1424,
+      fogColor: 0x1a1221,
+      fogDensity: 0.0092,
+      keyColor: 0xc2a6e6,
+      keyIntensity: 2.08,
+      keyOffset: [-18, 18, 12],
+      hemiSky: 0x685085,
+      hemiGround: 0x291c24,
+      hemiIntensity: 0.72,
+      fillColor: 0x7b88bd,
+      fillIntensity: 0.48,
+      fillOffset: [16, 8, 10],
+      rimColor: 0xd699ff,
+      rimIntensity: 1.02,
+      rimOffset: [12, 10, -22],
+      envFamily: 'spookyNight',
+      envIntensity: 0.88,
+      exposure: 1.18,
+      shaftColor: 0xbfa3eb,
+      shaftOpacity: 0.08,
+      haloColor: 0xc29ee8,
+      haloOpacity: 0.3,
+      dustColor: 0xd8c4f2,
+      dustOpacity: 0.48,
+    },
+  },
+  ofuro: {
+    out: {
+      bgColor: 0xd9e9e7,
+      fogColor: 0xd2e3e1,
+      fogDensity: 0.007,
+      keyColor: 0xfff5e0,
+      keyIntensity: 2.24,
+      keyOffset: [-16, 24, 16],
+      hemiSky: 0xe3f5f2,
+      hemiGround: 0x8a7d68,
+      hemiIntensity: 0.9,
+      fillColor: 0xc5e3e0,
+      fillIntensity: 0.6,
+      fillOffset: [18, 10, 12],
+      rimColor: 0xfff0d1,
+      rimIntensity: 0.74,
+      rimOffset: [14, 13, -24],
+      envFamily: 'coolCrisp',
+      envIntensity: 0.98,
+      exposure: 1.01,
+      shaftColor: 0xf2f7eb,
+      shaftOpacity: 0.078,
+      haloColor: 0xfff0d4,
+      haloOpacity: 0.24,
+      dustColor: 0xf0faf8,
+      dustOpacity: 0.4,
+    },
+    ret: {
+      bgColor: 0xb7cac9,
+      fogColor: 0xafc2c2,
+      fogDensity: 0.0078,
+      keyColor: 0xe8f0ec,
+      keyIntensity: 2.08,
+      keyOffset: [-18, 18, 14],
+      hemiSky: 0xcce0de,
+      hemiGround: 0x6b6054,
+      hemiIntensity: 0.84,
+      fillColor: 0xa4c9c7,
+      fillIntensity: 0.56,
+      fillOffset: [18, 9, 12],
+      rimColor: 0xffd9a8,
+      rimIntensity: 0.82,
+      rimOffset: [14, 11, -24],
+      envFamily: 'coolCrisp',
+      envIntensity: 0.96,
+      exposure: 1.03,
+      shaftColor: 0xe0f0eb,
+      shaftOpacity: 0.08,
+      haloColor: 0xdcebe6,
+      haloOpacity: 0.26,
+      dustColor: 0xe6f5f2,
+      dustOpacity: 0.42,
+    },
+  },
+  closet: {
+    out: {
+      bgColor: 0x47362a,
+      fogColor: 0x403025,
+      fogDensity: 0.0072,
+      keyColor: 0xffe2b5,
+      keyIntensity: 2.38,
+      keyOffset: [-15, 22, 12],
+      hemiSky: 0xcfb294,
+      hemiGround: 0x3b271b,
+      hemiIntensity: 0.78,
+      fillColor: 0x99abc9,
+      fillIntensity: 0.46,
+      fillOffset: [16, 8, 10],
+      rimColor: 0xffcc8f,
+      rimIntensity: 0.9,
+      rimOffset: [12, 12, -22],
+      envFamily: 'amberCozy',
+      envIntensity: 0.9,
+      exposure: 1.12,
+      shaftColor: 0xffdc9e,
+      shaftOpacity: 0.092,
+      haloColor: 0xffc885,
+      haloOpacity: 0.28,
+      dustColor: 0xffe8bd,
+      dustOpacity: 0.5,
+    },
+    ret: {
+      bgColor: 0x34241e,
+      fogColor: 0x2e1f1a,
+      fogDensity: 0.0082,
+      keyColor: 0xffc691,
+      keyIntensity: 2.2,
+      keyOffset: [-17, 17, 12],
+      hemiSky: 0xbd947b,
+      hemiGround: 0x291812,
+      hemiIntensity: 0.72,
+      fillColor: 0x8096bd,
+      fillIntensity: 0.48,
+      fillOffset: [16, 8, 10],
+      rimColor: 0xff9a61,
+      rimIntensity: 1.0,
+      rimOffset: [12, 10, -22],
+      envFamily: 'amberCozy',
+      envIntensity: 0.85,
+      exposure: 1.14,
+      shaftColor: 0xffc48f,
+      shaftOpacity: 0.095,
+      haloColor: 0xffad70,
+      haloOpacity: 0.3,
+      dustColor: 0xffd9ab,
+      dustOpacity: 0.52,
+    },
+  },
+};
+
+function createSoftHaloTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  const g = ctx.createRadialGradient(128, 128, 2, 128, 128, 124);
+  g.addColorStop(0.0, 'rgba(255, 255, 255, 0.92)');
+  g.addColorStop(0.22, 'rgba(255, 250, 238, 0.46)');
+  g.addColorStop(0.55, 'rgba(255, 240, 210, 0.12)');
+  g.addColorStop(1.0, 'rgba(255, 240, 210, 0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function buildPMREMEnvironment(
+  pmrem: THREE.PMREMGenerator,
+  recipe: EnvRecipe,
+): THREE.WebGLRenderTarget {
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(recipe.bg);
+
+  // Subtle architectural studio shell for believable multi-bounce GI
+  const roomGeo = new THREE.BoxGeometry(28, 18, 28);
+  const roomMat = new THREE.MeshBasicMaterial({ color: recipe.midWall, side: THREE.BackSide });
+  const room = new THREE.Mesh(roomGeo, roomMat);
+  room.position.y = 4;
+  envScene.add(room);
+
+  // Floor bounce card (warm wood / cool ice / mossy soil color bleed!)
+  const floorGeo = new THREE.PlaneGeometry(26, 26);
+  const floorMat = new THREE.MeshBasicMaterial({ color: recipe.floor });
+  const floor = new THREE.Mesh(floorGeo, floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -4.9;
+  envScene.add(floor);
+
+  // Sky / ceiling softbox panel
+  const skyGeo = new THREE.PlaneGeometry(20, 20);
+  const skyColor = new THREE.Color(recipe.zenith).multiplyScalar(1.45);
+  const skyMat = new THREE.MeshBasicMaterial({ color: skyColor });
+  const sky = new THREE.Mesh(skyGeo, skyMat);
+  sky.rotation.x = Math.PI / 2;
+  sky.position.y = 12.8;
+  envScene.add(sky);
+
+  // Main warm/directional window softbox (high radiance -> crisp ceramic/metal speculars)
+  const keyGeo = new THREE.PlaneGeometry(9.5, 6.5);
+  const keyColor = new THREE.Color(recipe.keyPanel).multiplyScalar(recipe.keyStrength);
+  const keyMat = new THREE.MeshBasicMaterial({ color: keyColor, side: THREE.DoubleSide });
+  const keyPanel = new THREE.Mesh(keyGeo, keyMat);
+  keyPanel.position.set(-10.5, 6.5, 8);
+  keyPanel.lookAt(0, 0, 0);
+  envScene.add(keyPanel);
+
+  // Opposite cool/tinted wall bounce panel
+  const fillGeo = new THREE.PlaneGeometry(11, 7);
+  const fillColor = new THREE.Color(recipe.fillPanel).multiplyScalar(recipe.fillStrength);
+  const fillMat = new THREE.MeshBasicMaterial({ color: fillColor, side: THREE.DoubleSide });
+  const fillPanel = new THREE.Mesh(fillGeo, fillMat);
+  fillPanel.position.set(11.5, 3.8, 3);
+  fillPanel.lookAt(0, 0, 0);
+  envScene.add(fillPanel);
+
+  // Narrow overhead rim accent strip (creates movie-style highlights on brushed steel & cheese edges)
+  const stripGeo = new THREE.PlaneGeometry(14, 1.4);
+  const stripColor = new THREE.Color(recipe.accentStrip).multiplyScalar(recipe.accentStrength);
+  const stripMat = new THREE.MeshBasicMaterial({ color: stripColor, side: THREE.DoubleSide });
+  const strip = new THREE.Mesh(stripGeo, stripMat);
+  strip.position.set(3, 9.5, -10);
+  strip.lookAt(0, 0, 0);
+  envScene.add(strip);
+
+  const rt = pmrem.fromScene(envScene, 0.035);
+
+  // Immediately clean up temporary env scene GPU resources
+  envScene.traverse((obj) => {
+    const m = obj as THREE.Mesh;
+    if (m.isMesh) {
+      m.geometry.dispose();
+      if (Array.isArray(m.material)) {
+        m.material.forEach((mm) => mm.dispose());
+      } else {
+        m.material.dispose();
+      }
+    }
+  });
+
+  return rt;
+}
+
+const SHAFT_VERT = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const SHAFT_FRAG = /* glsl */ `
+  uniform vec3 uColor;
+  uniform float uOpacity;
+  uniform float uTime;
+  uniform float uPhase;
+  varying vec2 vUv;
+
+  void main() {
+    // Soft bell curve horizontally (zero sharp quad edges)
+    float edgeX = smoothstep(0.0, 0.42, vUv.x) * (1.0 - smoothstep(0.58, 1.0, vUv.x));
+    edgeX = pow(edgeX, 1.35);
+
+    // Stronger near upper window entry, gently feathering toward the countertop floor
+    float vertical = smoothstep(0.0, 0.35, vUv.y) * smoothstep(1.0, 0.72, vUv.y);
+    float beamGrad = mix(0.28, 1.0, vUv.y);
+
+    // Very subtle animated shimmer like light drifting through floating dust
+    float shimmer = 0.88 + 0.12 * sin(uTime * 0.55 + vUv.x * 7.5 + uPhase);
+
+    float alpha = edgeX * vertical * beamGrad * shimmer * uOpacity;
+    gl_FragColor = vec4(uColor, alpha);
+  }
+`;
+
+/**
+ * Cinema-grade lighting, baked multi-bounce PMREM IBL, soft shadow penumbra,
+ * subtle volumetric window light shafts, and stage-matched atmospheric depth.
+ * Zero Geometry/Model/Hierarchy modifications and zero expensive post-processing passes.
+ */
+export class CinematicLightingRig {
+  public readonly hemiLight: THREE.HemisphereLight;
+  public readonly keyLight: THREE.DirectionalLight;
+  public readonly fillLight: THREE.DirectionalLight;
+  public readonly rimLight: THREE.DirectionalLight;
+  public readonly fog: THREE.FogExp2;
+
+  private scene: THREE.Scene;
+  private renderer: THREE.WebGLRenderer;
+  private pmrem: THREE.PMREMGenerator;
+  private envCache = new Map<EnvFamily, THREE.WebGLRenderTarget>();
+  private activeEnvFamily: EnvFamily | null = null;
+  private isSoftwareGl: boolean;
+  private isMobile: boolean;
+
+  private activeMood: StageLightingMood;
+  private shaftGroup: THREE.Group;
+  private shaftMaterials: THREE.ShaderMaterial[] = [];
+  private shaftGeometry: THREE.PlaneGeometry;
+  private haloSprite: THREE.Sprite;
+  private haloTex: THREE.CanvasTexture;
+
+  constructor(
+    scene: THREE.Scene,
+    renderer: THREE.WebGLRenderer,
+    isSoftwareGl: boolean,
+    isMobile: boolean,
+  ) {
+    this.scene = scene;
+    this.renderer = renderer;
+    this.isSoftwareGl = isSoftwareGl;
+    this.isMobile = isMobile;
+    this.pmrem = new THREE.PMREMGenerator(renderer);
+    this.pmrem.compileEquirectangularShader();
+
+    this.activeMood = BASE_MOODS.kitchen.out;
+
+    // Horizon-matched exponential aerial perspective
+    this.scene.background = new THREE.Color(this.activeMood.bgColor);
+    this.fog = new THREE.FogExp2(this.activeMood.fogColor, this.activeMood.fogDensity);
+    this.scene.fog = this.fog;
+
+    // 1. Hemisphere indirect ambient (sky zenith + floor bounce color bleed)
+    this.hemiLight = new THREE.HemisphereLight(
+      this.activeMood.hemiSky,
+      this.activeMood.hemiGround,
+      this.activeMood.hemiIntensity,
+    );
+    this.scene.add(this.hemiLight);
+
+    // 2. Primary Key Light with soft PCF penumbra & tightly framed shadow frustum
+    this.keyLight = new THREE.DirectionalLight(
+      this.activeMood.keyColor,
+      this.activeMood.keyIntensity,
+    );
+    this.keyLight.castShadow = !isSoftwareGl;
+    const shadowSize = isSoftwareGl || isMobile ? 1024 : 2048;
+    this.keyLight.shadow.mapSize.set(shadowSize, shadowSize);
+    this.keyLight.shadow.camera.near = 2;
+    this.keyLight.shadow.camera.far = 82;
+    const d = isMobile ? 23 : 21;
+    this.keyLight.shadow.camera.left = -d;
+    this.keyLight.shadow.camera.right = d;
+    this.keyLight.shadow.camera.top = d;
+    this.keyLight.shadow.camera.bottom = -d;
+    this.keyLight.shadow.radius = 2.8;
+    this.keyLight.shadow.bias = -0.00035;
+    this.keyLight.shadow.normalBias = 0.028;
+    this.scene.add(this.keyLight);
+    this.scene.add(this.keyLight.target);
+
+    // 3. Soft Opposite Bounce Fill Light (simulates wall/countertop reflected GI, zero shadow cost)
+    this.fillLight = new THREE.DirectionalLight(
+      this.activeMood.fillColor,
+      this.activeMood.fillIntensity,
+    );
+    this.fillLight.castShadow = false;
+    this.scene.add(this.fillLight);
+    this.scene.add(this.fillLight.target);
+
+    // 4. Sculpted Rim / Back Light (separates foreground characters cleanly from background)
+    this.rimLight = new THREE.DirectionalLight(
+      this.activeMood.rimColor,
+      this.activeMood.rimIntensity,
+    );
+    this.rimLight.castShadow = false;
+    this.scene.add(this.rimLight);
+    this.scene.add(this.rimLight.target);
+
+    // 5. Ultra-cheap diagonal volumetric light shafts (additive soft shaders, mobile-friendly)
+    this.shaftGroup = new THREE.Group();
+    this.shaftGroup.name = 'cinematic_light_shafts';
+    this.shaftGeometry = new THREE.PlaneGeometry(8.5, 24);
+    const shaftOffsets = [
+      { x: -3.5, y: 8.5, z: -16, rotZ: -0.44, rotY: 0.22, scaleX: 1.15, phase: 0.0 },
+      { x: 1.2, y: 9.2, z: -34, rotZ: -0.42, rotY: 0.16, scaleX: 1.35, phase: 1.8 },
+      { x: -2.0, y: 8.8, z: -56, rotZ: -0.46, rotY: 0.25, scaleX: 1.25, phase: 3.4 },
+      ...(isMobile
+        ? []
+        : [{ x: 2.8, y: 9.5, z: -76, rotZ: -0.44, rotY: 0.18, scaleX: 1.4, phase: 5.1 }]),
+    ];
+    for (const s of shaftOffsets) {
+      const mat = new THREE.ShaderMaterial({
+        vertexShader: SHAFT_VERT,
+        fragmentShader: SHAFT_FRAG,
+        uniforms: {
+          uColor: { value: new THREE.Color(this.activeMood.shaftColor) },
+          uOpacity: { value: this.activeMood.shaftOpacity },
+          uTime: { value: 0 },
+          uPhase: { value: s.phase },
+        },
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        fog: false,
+      });
+      const mesh = new THREE.Mesh(this.shaftGeometry, mat);
+      mesh.position.set(s.x, s.y, s.z);
+      mesh.rotation.set(0.08, s.rotY, s.rotZ);
+      mesh.scale.set(s.scaleX, 1, 1);
+      mesh.renderOrder = 2;
+      this.shaftGroup.add(mesh);
+      this.shaftMaterials.push(mat);
+    }
+    this.scene.add(this.shaftGroup);
+
+    // 6. Subtle atmospheric horizon glow halo near key light source direction
+    this.haloTex = createSoftHaloTexture();
+    const haloMat = new THREE.SpriteMaterial({
+      map: this.haloTex,
+      color: this.activeMood.haloColor,
+      transparent: true,
+      opacity: this.activeMood.haloOpacity,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      fog: false,
+    });
+    this.haloSprite = new THREE.Sprite(haloMat);
+    this.haloSprite.scale.set(52, 52, 1);
+    this.haloSprite.renderOrder = 0;
+    this.scene.add(this.haloSprite);
+
+    this.applyStageMood('kitchen', 'outbound');
+  }
+
+  private setEnvironmentFamily(family: EnvFamily): void {
+    if (this.activeEnvFamily === family) return;
+    let rt = this.envCache.get(family);
+    if (!rt) {
+      rt = buildPMREMEnvironment(this.pmrem, ENV_RECIPES[family]);
+      this.envCache.set(family, rt);
+    }
+    this.scene.environment = rt.texture;
+    this.activeEnvFamily = family;
+  }
+
+  public applyStageMood(
+    stageId: StageId,
+    phase: 'outbound' | 'return',
+    dustParticles?: THREE.InstancedMesh,
+  ): void {
+    const moodPair = BASE_MOODS[stageId] ?? BASE_MOODS.kitchen;
+    const mood = phase === 'return' ? moodPair.ret : moodPair.out;
+    this.activeMood = mood;
+
+    (this.scene.background as THREE.Color).setHex(mood.bgColor);
+    this.fog.color.setHex(mood.fogColor);
+    this.fog.density = mood.fogDensity;
+
+    this.hemiLight.color.setHex(mood.hemiSky);
+    this.hemiLight.groundColor.setHex(mood.hemiGround);
+    this.hemiLight.intensity = mood.hemiIntensity;
+
+    this.keyLight.color.setHex(mood.keyColor);
+    this.keyLight.intensity = mood.keyIntensity;
+
+    this.fillLight.color.setHex(mood.fillColor);
+    this.fillLight.intensity = mood.fillIntensity;
+
+    this.rimLight.color.setHex(mood.rimColor);
+    this.rimLight.intensity = mood.rimIntensity;
+
+    this.setEnvironmentFamily(mood.envFamily);
+    this.scene.environmentIntensity = mood.envIntensity;
+
+    // Calibrated ACES Filmic exposure per stage prevents blown whites & crushed shadows
+    this.renderer.toneMappingExposure = mood.exposure;
+
+    for (const mat of this.shaftMaterials) {
+      mat.uniforms.uColor.value.setHex(mood.shaftColor);
+      mat.uniforms.uOpacity.value = this.isSoftwareGl ? mood.shaftOpacity * 0.65 : mood.shaftOpacity;
+    }
+
+    const haloMat = this.haloSprite.material as THREE.SpriteMaterial;
+    haloMat.color.setHex(mood.haloColor);
+    haloMat.opacity = mood.haloOpacity;
+
+    if (dustParticles) {
+      const dm = dustParticles.material as THREE.MeshBasicMaterial;
+      if (dm && dm.color) {
+        dm.color.setHex(mood.dustColor);
+        dm.opacity = mood.dustOpacity;
+      }
+    }
+  }
+
+  public update(elapsedTotal: number, focusX: number, focusZ: number): void {
+    const m = this.activeMood;
+
+    // Keep shadow frustum tightly anchored ahead of player for maximum contact sharpness
+    this.keyLight.position.set(
+      focusX + m.keyOffset[0],
+      m.keyOffset[1],
+      focusZ + m.keyOffset[2],
+    );
+    this.keyLight.target.position.set(focusX, 0, focusZ - 6);
+
+    this.fillLight.position.set(
+      focusX + m.fillOffset[0],
+      m.fillOffset[1],
+      focusZ + m.fillOffset[2],
+    );
+    this.fillLight.target.position.set(focusX, 0, focusZ - 5);
+
+    this.rimLight.position.set(
+      focusX + m.rimOffset[0],
+      m.rimOffset[1],
+      focusZ + m.rimOffset[2],
+    );
+    this.rimLight.target.position.set(focusX, 1.0, focusZ - 3);
+
+    // Light shafts follow the corridor smoothly with gentle vertical drift
+    this.shaftGroup.position.set(focusX, 0, focusZ + 2);
+    for (const mat of this.shaftMaterials) {
+      mat.uniforms.uTime.value = elapsedTotal;
+    }
+
+    // Horizon glow stays gently aligned toward the key light direction in the far sky
+    this.haloSprite.position.set(
+      focusX + m.keyOffset[0] * 1.9,
+      Math.max(18, m.keyOffset[1] * 1.35),
+      focusZ - 110,
+    );
+  }
+
+  public dispose(): void {
+    for (const rt of this.envCache.values()) {
+      rt.dispose();
+    }
+    this.envCache.clear();
+    this.pmrem.dispose();
+
+    this.shaftGeometry.dispose();
+    for (const mat of this.shaftMaterials) {
+      mat.dispose();
+    }
+    this.shaftMaterials = [];
+    this.scene.remove(this.shaftGroup);
+
+    this.haloTex.dispose();
+    (this.haloSprite.material as THREE.SpriteMaterial).dispose();
+    this.scene.remove(this.haloSprite);
+  }
+}
