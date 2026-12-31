@@ -293,22 +293,22 @@ export default function App() {
             </div>
 
             {/* Primary home navigation: Stage Select & Mouse House */}
-            <div className="mt-7 grid grid-cols-2 gap-3 max-w-sm mx-auto">
+            <div className="mt-7 grid grid-cols-2 gap-2.5 sm:gap-3 max-w-[26rem] mx-auto">
               <button
                 type="button"
                 onClick={() => setStageSelectOpen(true)}
-                className="pointer-events-auto home-cta-primary flex min-h-[58px] items-center justify-center gap-2 rounded-xl border border-[#fff0b3]/60 px-4 py-3.5 text-[15px] sm:text-base font-black tracking-[0.03em] text-[#231407] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fff4c2] whitespace-nowrap"
+                className="pointer-events-auto home-cta-primary flex min-h-[58px] items-center justify-center gap-1.5 sm:gap-2 rounded-xl border border-[#fff0b3]/60 px-3 sm:px-4 py-3.5 text-[13.5px] sm:text-[15px] font-black tracking-[0.02em] text-[#231407] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fff4c2] whitespace-nowrap"
               >
-                <Map className="w-5 h-5 shrink-0" />
-                <span>ステージ選択</span>
+                <Map className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
+                <span>チーズを探そう</span>
               </button>
               <button
                 type="button"
                 onClick={() => setHouseOpen(true)}
-                className="pointer-events-auto home-cta-secondary flex min-h-[58px] items-center justify-center gap-2 rounded-xl border border-[#ffd854]/42 backdrop-blur-md px-4 py-3.5 text-[15px] sm:text-base font-bold tracking-[0.03em] text-[#fff6e6] hover:border-[#ffd854]/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd854] whitespace-nowrap"
+                className="pointer-events-auto home-cta-secondary flex min-h-[58px] items-center justify-center gap-1.5 sm:gap-2 rounded-xl border border-[#ffd854]/42 backdrop-blur-md px-3 sm:px-4 py-3.5 text-[13.5px] sm:text-[15px] font-bold tracking-[0.02em] text-[#fff6e6] hover:border-[#ffd854]/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd854] whitespace-nowrap"
               >
-                <Home className="w-5 h-5 shrink-0 text-[#ffd854]" />
-                <span>ネズミの家</span>
+                <Home className="w-4 h-4 sm:w-5 sm:h-5 shrink-0 text-[#ffd854]" />
+                <span>ぼくらのおうち</span>
               </button>
             </div>
 
@@ -391,7 +391,7 @@ export default function App() {
                 className="game-btn flex w-full items-center justify-center gap-2 rounded-2xl bg-white/15 py-3 text-sm font-bold text-[#fff8ee] hover:bg-white/22"
               >
                 <Map className="w-4 h-4 text-[#ffd54a]" />
-                ステージ選択
+                チーズを探そう
               </button>
               <button
                 type="button"
@@ -544,7 +544,7 @@ export default function App() {
                   className="game-btn flex items-center justify-center gap-1.5 rounded-2xl bg-white/15 py-2.5 text-xs font-bold text-[#ffd54a] hover:bg-white/22 whitespace-nowrap"
                 >
                   <Home className="w-4 h-4" />
-                  ネズミの家
+                  ぼくらのおうち
                 </button>
                 <button
                   type="button"
@@ -552,7 +552,7 @@ export default function App() {
                   className="game-btn flex items-center justify-center gap-1.5 rounded-2xl bg-white/15 py-2.5 text-xs font-bold text-[#fff8ee] hover:bg-white/22 whitespace-nowrap"
                 >
                   <Map className="w-4 h-4" />
-                  ステージ選択
+                  チーズを探そう
                 </button>
               </div>
               <div className="grid grid-cols-2 gap-2">

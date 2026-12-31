@@ -728,6 +728,8 @@ export class MouseHomeScene {
   private fairyGroup = new THREE.Group();
   private chandelierGroup = new THREE.Group();
   private candleFlame!: THREE.Mesh;
+  private terrariumBulbMat!: THREE.MeshStandardMaterial;
+  private terrariumGlassMat!: THREE.MeshPhysicalMaterial;
   private currentLightLv = 0;
   private currentOwnedLamp = false;
   // 3-minute day/night cycle (start in bright cozy morning-day!) + gentle rain showers
@@ -810,6 +812,7 @@ export class MouseHomeScene {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x211812);
+    this.scene.fog = new THREE.FogExp2(0x211812, 0.0175);
 
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     this.bakeCozyEnvironment();
@@ -820,6 +823,7 @@ export class MouseHomeScene {
 
     this.buildLights();
     this.buildRoomShell();
+    this.buildTerrariumDioramaDetails();
     this.buildStarterClutter();
     this.buildFurnitureAndDecor();
     this.buildAtmosphericDust();
@@ -890,7 +894,7 @@ export class MouseHomeScene {
       this.camera.fov = 39;
       const vRad = THREE.MathUtils.degToRad(this.camera.fov * 0.5);
       const hTan = Math.tan(vRad) * aspect;
-      const halfSpan = ROOM_HALF_W + 0.85;
+      const halfSpan = ROOM_HALF_W + 1.2;
       const baseDist = halfSpan / Math.max(0.18, hTan);
       const zoom = this.dockOpen ? 1.02 : 0.94;
       const dist = Math.min(34, baseDist * zoom);
@@ -1312,6 +1316,423 @@ export class MouseHomeScene {
     }
     this.chandelierGroup.position.set(0, 0, -0.35);
     this.roomRoot.add(this.chandelierGroup);
+  }
+
+  private buildTerrariumDioramaDetails(): void {
+    const diorama = new THREE.Group();
+
+    const darkWalnutMat = this.trackM(
+      new THREE.MeshStandardMaterial({
+        color: 0x2c1b10,
+        map: this.textures.pbr.bundles.woodDark.map,
+        roughness: 0.72,
+      }),
+    );
+    const warmOakTrimMat = this.trackM(
+      new THREE.MeshStandardMaterial({
+        color: 0x5c3b22,
+        map: this.textures.pbr.bundles.wood.map,
+        roughness: 0.62,
+      }),
+    );
+    const brassMat = this.trackM(
+      new THREE.MeshStandardMaterial({
+        color: 0xd6a94e,
+        roughness: 0.26,
+        metalness: 0.86,
+      }),
+    );
+    const darkBrassMat = this.trackM(
+      new THREE.MeshStandardMaterial({
+        color: 0x9c732e,
+        roughness: 0.36,
+        metalness: 0.8,
+      }),
+    );
+
+    // 1) Stepped lower terrarium planter tray / dollhouse pedestal
+    const lowerW = ROOM_HALF_W * 2 + 1.66;
+    const lowerD = ROOM_HALF_D * 2 + 1.66;
+    const lowerStep = new THREE.Mesh(
+      this.trackG(new RoundedBoxGeometry(lowerW, 0.36, lowerD, 3, 0.08)),
+      darkWalnutMat,
+    );
+    lowerStep.position.set(0, -0.78, 0);
+    lowerStep.receiveShadow = true;
+    lowerStep.castShadow = true;
+    diorama.add(lowerStep);
+
+    // Brushed-brass inlay bezel wrapping the waist between upper plinth & tray ledge
+    const waistW = ROOM_HALF_W * 2 + 0.92;
+    const waistD = ROOM_HALF_D * 2 + 0.92;
+    const brassBezel = new THREE.Mesh(
+      this.trackG(new RoundedBoxGeometry(waistW, 0.055, waistD, 2, 0.015)),
+      brassMat,
+    );
+    brassBezel.position.set(0, -0.60, 0);
+    diorama.add(brassBezel);
+
+    // Thin outer brass lip edging around the planter tray top edge
+    const addRimBar = (w: number, d: number, x: number, z: number) => {
+      const bar = new THREE.Mesh(this.trackG(new RoundedBoxGeometry(w, 0.08, d, 2, 0.02)), darkBrassMat);
+      bar.position.set(x, -0.57, z);
+      diorama.add(bar);
+    };
+    addRimBar(lowerW - 0.06, 0.06, 0, lowerD / 2 - 0.05);
+    addRimBar(lowerW - 0.06, 0.06, 0, -lowerD / 2 + 0.05);
+    addRimBar(0.06, lowerD - 0.12, -lowerW / 2 + 0.05, 0);
+    addRimBar(0.06, lowerD - 0.12, lowerW / 2 - 0.05, 0);
+
+    // Four turned miniature brass ball feet supporting the dollhouse tray
+    const footGeo = this.trackG(new THREE.SphereGeometry(0.18, 12, 10));
+    for (const sx of [-1, 1] as const) {
+      for (const sz of [-1, 1] as const) {
+        const foot = new THREE.Mesh(footGeo, brassMat);
+        foot.scale.set(1.1, 0.65, 1.1);
+        foot.position.set(sx * (lowerW / 2 - 0.55), -0.96, sz * (lowerD / 2 - 0.55));
+        diorama.add(foot);
+      }
+    }
+
+    // Engraved miniature brass nameplate mounted on the front plinth skirt
+    const plaqueCanvas = document.createElement('canvas');
+    plaqueCanvas.width = 512;
+    plaqueCanvas.height = 128;
+    const pctx = plaqueCanvas.getContext('2d')!;
+    const pGrad = pctx.createLinearGradient(0, 0, 512, 128);
+    pGrad.addColorStop(0, '#c89b40');
+    pGrad.addColorStop(0.5, '#f0ce76');
+    pGrad.addColorStop(1, '#b5842e');
+    pctx.fillStyle = pGrad;
+    pctx.fillRect(0, 0, 512, 128);
+    pctx.strokeStyle = '#5e3c0e';
+    pctx.lineWidth = 6;
+    pctx.strokeRect(10, 10, 492, 108);
+    pctx.strokeStyle = 'rgba(255,248,215,0.65)';
+    pctx.lineWidth = 2;
+    pctx.strokeRect(18, 18, 476, 92);
+    // Tiny corner rivets
+    pctx.fillStyle = '#4f320a';
+    for (const [rx, ry] of [[32, 32], [480, 32], [32, 96], [480, 96]]) {
+      pctx.beginPath();
+      pctx.arc(rx, ry, 5, 0, Math.PI * 2);
+      pctx.fill();
+    }
+    pctx.fillStyle = '#3a2205';
+    pctx.font = '800 44px "Bricolage Grotesque", Georgia, serif';
+    pctx.textAlign = 'center';
+    pctx.textBaseline = 'middle';
+    pctx.fillText('CHEESE HOME', 256, 56);
+    pctx.font = '700 20px "Zen Kaku Gothic New", sans-serif';
+    pctx.fillStyle = '#56350c';
+    pctx.fillText('✦  4 MICE TERRARIUM  ✦', 256, 92);
+    const plaqueTex = new THREE.CanvasTexture(plaqueCanvas);
+    plaqueTex.colorSpace = THREE.SRGBColorSpace;
+    this.disposables.push(plaqueTex);
+    const plaqueMat = this.trackM(
+      new THREE.MeshStandardMaterial({
+        map: plaqueTex,
+        roughness: 0.34,
+        metalness: 0.68,
+      }),
+    );
+    const plaque = new THREE.Mesh(this.trackG(new THREE.BoxGeometry(2.35, 0.42, 0.055)), plaqueMat);
+    plaque.position.set(0, -0.32, ROOM_HALF_D + 0.45);
+    diorama.add(plaque);
+
+    // 2) Soft warm tabletop desk surface extending gently beneath the diorama box
+    const deskTexCanvas = document.createElement('canvas');
+    deskTexCanvas.width = 256;
+    deskTexCanvas.height = 256;
+    const dctx = deskTexCanvas.getContext('2d')!;
+    dctx.fillStyle = '#332419';
+    dctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 42; i++) {
+      const y = (i / 42) * 256;
+      dctx.fillStyle = i % 2 === 0 ? 'rgba(255,220,180,0.025)' : 'rgba(12,6,2,0.055)';
+      dctx.fillRect(0, y, 256, 4 + (i % 5));
+    }
+    const deskTex = new THREE.CanvasTexture(deskTexCanvas);
+    deskTex.wrapS = THREE.RepeatWrapping;
+    deskTex.wrapT = THREE.RepeatWrapping;
+    deskTex.repeat.set(6, 6);
+    deskTex.colorSpace = THREE.SRGBColorSpace;
+    this.disposables.push(deskTex);
+    const deskMat = this.trackM(
+      new THREE.MeshStandardMaterial({
+        map: deskTex,
+        roughness: 0.82,
+        metalness: 0.04,
+      }),
+    );
+    const deskPlane = new THREE.Mesh(this.trackG(new THREE.PlaneGeometry(72, 72)), deskMat);
+    deskPlane.rotation.x = -Math.PI / 2;
+    deskPlane.position.set(0, -1.07, 0);
+    deskPlane.receiveShadow = true;
+    diorama.add(deskPlane);
+
+    // Grounded soft contact shadow directly beneath the diorama tray
+    const shCanvas = document.createElement('canvas');
+    shCanvas.width = 256;
+    shCanvas.height = 256;
+    const sctx = shCanvas.getContext('2d')!;
+    const sGrad = sctx.createRadialGradient(128, 128, 36, 128, 128, 124);
+    sGrad.addColorStop(0, 'rgba(0,0,0,0.68)');
+    sGrad.addColorStop(0.65, 'rgba(0,0,0,0.32)');
+    sGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    sctx.fillStyle = sGrad;
+    sctx.fillRect(0, 0, 256, 256);
+    const shTex = new THREE.CanvasTexture(shCanvas);
+    this.disposables.push(shTex);
+    const boxShadow = new THREE.Mesh(
+      this.trackG(new THREE.PlaneGeometry(lowerW + 3.2, lowerD + 3.2)),
+      this.trackM(new THREE.MeshBasicMaterial({ map: shTex, transparent: true, depthWrite: false })),
+    );
+    boxShadow.rotation.x = -Math.PI / 2;
+    boxShadow.position.set(0, -1.055, 0.15);
+    diorama.add(boxShadow);
+
+    // 3) Lush Terrarium Botanical Rim (moss cushions, pebbles, curved ferns, tiny mushrooms!)
+    const mossMats = [
+      this.trackM(new THREE.MeshStandardMaterial({ color: 0x3b602f, roughness: 0.96 })),
+      this.trackM(new THREE.MeshStandardMaterial({ color: 0x5c883f, roughness: 0.94 })),
+      this.trackM(new THREE.MeshStandardMaterial({ color: 0x82a650, roughness: 0.92 })),
+    ];
+    const mossGeo = this.trackG(new THREE.DodecahedronGeometry(0.18, 1));
+    const mossPlacements: [number, number, number, number][] = [
+      // Front-left lush cluster
+      [-5.92, -0.53, 4.72, 1.35],
+      [-5.62, -0.54, 4.82, 1.15],
+      [-5.25, -0.56, 4.84, 0.92],
+      [-6.02, -0.54, 4.25, 1.2],
+      [-6.02, -0.55, 3.65, 1.05],
+      [-5.98, -0.56, 2.95, 0.85],
+      [-4.65, -0.56, 4.82, 0.78],
+      // Front-right lush cluster
+      [5.92, -0.53, 4.72, 1.38],
+      [5.6, -0.54, 4.82, 1.12],
+      [5.18, -0.56, 4.83, 0.88],
+      [6.02, -0.54, 4.22, 1.24],
+      [6.02, -0.55, 3.55, 1.02],
+      [5.98, -0.56, 2.8, 0.86],
+      [4.55, -0.56, 4.8, 0.76],
+      // Front plaque flanking moss tufts
+      [-2.15, -0.57, 4.8, 0.74],
+      [-1.78, -0.58, 4.84, 0.62],
+      [2.15, -0.57, 4.8, 0.76],
+      [1.76, -0.58, 4.84, 0.6],
+      // Side rim pockets
+      [-6.0, -0.55, 0.6, 0.95],
+      [-6.0, -0.56, 0.12, 0.72],
+      [6.0, -0.55, 0.4, 0.96],
+      [6.0, -0.56, -0.1, 0.75],
+      // Subtle creeping moss tufts peeking over the upper side wall beams
+      [-5.58, WALL_H + 0.17, -4.18, 0.72],
+      [-5.25, WALL_H + 0.15, -4.3, 0.56],
+      [5.55, WALL_H + 0.17, -4.15, 0.68],
+    ];
+    mossPlacements.forEach(([mx, my, mz, ms], i) => {
+      const m = new THREE.Mesh(mossGeo, mossMats[i % mossMats.length]);
+      m.position.set(mx, my, mz);
+      m.scale.set(ms * 1.25, ms * 0.56, ms * 1.15);
+      m.rotation.set(i * 0.7, i * 1.3, 0);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      diorama.add(m);
+    });
+
+    // Smooth miniature river pebbles tucked alongside the moss banks
+    const pebbleMats = [
+      this.trackM(new THREE.MeshStandardMaterial({ color: 0x8e867c, roughness: 0.72 })),
+      this.trackM(new THREE.MeshStandardMaterial({ color: 0xb7ae9f, roughness: 0.66 })),
+      this.trackM(new THREE.MeshStandardMaterial({ color: 0x625d58, roughness: 0.78 })),
+    ];
+    const pebbleGeo = this.trackG(new THREE.SphereGeometry(0.11, 10, 8));
+    for (const [px, py, pz, ps, ci] of [
+      [-4.92, -0.55, 4.82, 1.15, 0],
+      [-4.76, -0.56, 4.68, 0.78, 1],
+      [-5.96, -0.55, 3.25, 0.95, 2],
+      [-2.5, -0.56, 4.78, 0.9, 1],
+      [4.88, -0.55, 4.8, 1.18, 1],
+      [4.68, -0.56, 4.68, 0.76, 2],
+      [5.98, -0.55, 3.15, 1.0, 0],
+      [2.52, -0.56, 4.8, 0.92, 0],
+      [-5.95, -0.56, 1.0, 0.85, 1],
+      [5.95, -0.56, 0.85, 0.82, 2],
+    ]) {
+      const p = new THREE.Mesh(pebbleGeo, pebbleMats[ci]);
+      p.position.set(px, py, pz);
+      p.scale.set(ps * 1.25, ps * 0.52, ps * 1.0);
+      p.rotation.y = px * 1.7;
+      diorama.add(p);
+    }
+
+    // Delicate arched botanical fern fronds fanning out from the corner moss clusters
+    const frondMat = this.trackM(
+      new THREE.MeshStandardMaterial({ color: 0x4f7d36, roughness: 0.76, side: THREE.DoubleSide }),
+    );
+    const frondGeo = this.trackG(new THREE.PlaneGeometry(0.18, 0.72, 1, 5));
+    const fPos = frondGeo.attributes.position;
+    for (let i = 0; i < fPos.count; i++) {
+      const ly = fPos.getY(i) + 0.36; // 0..0.72
+      const t = ly / 0.72;
+      fPos.setX(i, fPos.getX(i) * Math.sin(t * Math.PI) * 1.15);
+      fPos.setY(i, ly * 0.82);
+      fPos.setZ(i, t * t * 0.34);
+    }
+    frondGeo.computeVertexNormals();
+    const fernClusters: [number, number, number][] = [
+      [-5.82, -0.49, 4.62],
+      [5.82, -0.49, 4.62],
+      [-5.96, -0.5, 0.55],
+      [5.96, -0.5, 0.35],
+    ];
+    for (const [fx, fy, fz] of fernClusters) {
+      const count = 5;
+      for (let i = 0; i < count; i++) {
+        const frond = new THREE.Mesh(frondGeo, frondMat);
+        const angle = (i / count) * Math.PI * 2 + fx * 0.4;
+        frond.position.set(fx, fy, fz);
+        frond.rotation.y = angle;
+        frond.rotation.x = 0.32 + (i % 2) * 0.14;
+        frond.scale.setScalar(0.85 + (i % 3) * 0.18);
+        diorama.add(frond);
+      }
+    }
+
+    // Cute tiny terrarium toadstool mushrooms on front-left & front-right moss ledges
+    const stemMat = this.trackM(new THREE.MeshStandardMaterial({ color: 0xf4ead8, roughness: 0.85 }));
+    const redCapMat = this.trackM(new THREE.MeshStandardMaterial({ color: 0xc84534, roughness: 0.55 }));
+    const amberCapMat = this.trackM(new THREE.MeshStandardMaterial({ color: 0xd99238, roughness: 0.58 }));
+    const spotMat = this.trackM(new THREE.MeshStandardMaterial({ color: 0xfff8ea, roughness: 0.7 }));
+    const addMushroom = (x: number, y: number, z: number, s: number, capMat: THREE.Material, tilt: number) => {
+      const mg = new THREE.Group();
+      const stem = new THREE.Mesh(this.trackG(new THREE.CylinderGeometry(0.036, 0.048, 0.2, 8)), stemMat);
+      stem.position.y = 0.1;
+      const cap = new THREE.Mesh(
+        this.trackG(new THREE.SphereGeometry(0.11, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56)),
+        capMat,
+      );
+      cap.position.y = 0.175;
+      cap.scale.set(1, 0.76, 1);
+      mg.add(stem, cap);
+      if (capMat === redCapMat) {
+        const spGeo = this.trackG(new THREE.SphereGeometry(0.02, 6, 5));
+        for (const [sx, sy, sz] of [[0.05, 0.23, 0.04], [-0.05, 0.22, 0.03], [0, 0.25, -0.05]]) {
+          const sp = new THREE.Mesh(spGeo, spotMat);
+          sp.position.set(sx, sy, sz);
+          mg.add(sp);
+        }
+      }
+      mg.position.set(x, y, z);
+      mg.scale.setScalar(s);
+      mg.rotation.z = tilt;
+      diorama.add(mg);
+    };
+    addMushroom(-5.42, -0.52, 4.78, 1.05, redCapMat, 0.12);
+    addMushroom(-5.24, -0.54, 4.68, 0.72, redCapMat, -0.14);
+    addMushroom(5.42, -0.52, 4.78, 0.96, amberCapMat, -0.1);
+    addMushroom(5.26, -0.54, 4.66, 0.68, amberCapMat, 0.16);
+
+    // 4) Handcrafted Brass Terrarium Showcase Frame & Cutaway Roof Silhouette
+    const postH = WALL_H + 0.68;
+    const postGeo = this.trackG(new THREE.CylinderGeometry(0.052, 0.06, postH, 12));
+    const finialGeo = this.trackG(new THREE.SphereGeometry(0.115, 12, 10));
+    const collarGeo = this.trackG(new THREE.CylinderGeometry(0.088, 0.088, 0.07, 12));
+    for (const side of [-1, 1] as const) {
+      const px = side * (ROOM_HALF_W + 0.36);
+      const pz = ROOM_HALF_D + 0.2;
+      const post = new THREE.Mesh(postGeo, brassMat);
+      post.position.set(px, postH / 2 - 0.56, pz);
+      const finial = new THREE.Mesh(finialGeo, brassMat);
+      finial.position.set(px, postH - 0.52, pz);
+      const collar = new THREE.Mesh(collarGeo, darkBrassMat);
+      collar.position.set(px, -0.5, pz);
+      diorama.add(post, finial, collar);
+
+      // Subtle slender diagonal brass tie-rail connecting front post up to the wall crown
+      const railGeo = this.trackG(new THREE.CylinderGeometry(0.032, 0.032, ROOM_HALF_D * 2 + 0.56, 8));
+      const rail = new THREE.Mesh(railGeo, darkBrassMat);
+      rail.rotation.x = Math.PI / 2;
+      rail.position.set(px, WALL_H + 0.12, -0.04);
+      diorama.add(rail);
+    }
+
+    // Ultra-subtle beveled glass terrarium side-pane lip (only edge slice so interior stays razor crisp!)
+    this.terrariumGlassMat = this.trackM(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xe6f4ff,
+        transparent: true,
+        opacity: 0.09,
+        roughness: 0.08,
+        metalness: 0.05,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.06,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    );
+    const glassEdgeGeo = this.trackG(new THREE.PlaneGeometry(1.15, WALL_H + 0.08));
+    for (const side of [-1, 1] as const) {
+      const gp = new THREE.Mesh(glassEdgeGeo, this.terrariumGlassMat);
+      gp.rotation.y = Math.PI / 2;
+      gp.position.set(side * (ROOM_HALF_W + 0.36), WALL_H / 2 + 0.06, ROOM_HALF_D - 0.36);
+      diorama.add(gp);
+    }
+
+    // Dollhouse subtle pitched back attic gable cornice framing the top rear silhouette
+    const gableY = WALL_H + 0.16;
+    const rafterLen = 5.95;
+    const rafterGeo = this.trackG(new RoundedBoxGeometry(rafterLen, 0.2, 0.42, 2, 0.04));
+    for (const side of [-1, 1] as const) {
+      const rafter = new THREE.Mesh(rafterGeo, warmOakTrimMat);
+      rafter.position.set(side * 2.86, gableY + 0.52, -ROOM_HALF_D - 0.16);
+      rafter.rotation.z = side * -0.175;
+      diorama.add(rafter);
+    }
+    const peakFinial = new THREE.Mesh(this.trackG(new THREE.SphereGeometry(0.14, 12, 10)), brassMat);
+    peakFinial.position.set(0, gableY + 1.14, -ROOM_HALF_D - 0.16);
+    diorama.add(peakFinial);
+
+    // 5) Tiny warm glowing terrarium micro-bulbs along outer side rails (syncs with sunset/night!)
+    this.terrariumBulbMat = this.trackM(
+      new THREE.MeshStandardMaterial({
+        color: 0xfff0c2,
+        emissive: 0xffbe55,
+        emissiveIntensity: 0.9,
+        roughness: 0.2,
+      }),
+    );
+    const bulbGeo = this.trackG(new THREE.SphereGeometry(0.085, 10, 8));
+    const capGeo = this.trackG(new THREE.CylinderGeometry(0.055, 0.065, 0.06, 8));
+    for (const side of [-1, 1] as const) {
+      for (let i = 0; i < 4; i++) {
+        const bz = -3.1 + i * 2.05;
+        const cap = new THREE.Mesh(capGeo, darkBrassMat);
+        cap.position.set(side * (ROOM_HALF_W + 0.36), WALL_H + 0.06, bz);
+        const bulb = new THREE.Mesh(bulbGeo, this.terrariumBulbMat);
+        bulb.position.set(side * (ROOM_HALF_W + 0.36), WALL_H - 0.04, bz);
+        diorama.add(cap, bulb);
+      }
+    }
+
+    // Miniature hanging brass terrarium lanterns flanking the upper front brass finials
+    const lanternGlassGeo = this.trackG(new THREE.CylinderGeometry(0.11, 0.09, 0.24, 6));
+    const lanternCapGeo = this.trackG(new THREE.ConeGeometry(0.15, 0.12, 6));
+    for (const side of [-1, 1] as const) {
+      const lg = new THREE.Group();
+      const lCap = new THREE.Mesh(lanternCapGeo, darkBrassMat);
+      lCap.position.y = 0.16;
+      const lCore = new THREE.Mesh(lanternGlassGeo, this.terrariumBulbMat);
+      lCore.position.y = 0;
+      const lBase = new THREE.Mesh(this.trackG(new THREE.CylinderGeometry(0.12, 0.1, 0.05, 6)), darkBrassMat);
+      lBase.position.y = -0.14;
+      lg.add(lCap, lCore, lBase);
+      lg.position.set(side * (ROOM_HALF_W + 0.36), WALL_H - 0.12, ROOM_HALF_D + 0.2);
+      diorama.add(lg);
+    }
+
+    this.roomRoot.add(diorama);
   }
 
   private buildStarterClutter(): void {
@@ -2963,6 +3384,16 @@ export class MouseHomeScene {
       this.scene.background.copy(this.tmpColorA);
     } else {
       this.scene.background = this.tmpColorA.clone();
+    }
+    if (this.scene.fog instanceof THREE.FogExp2) {
+      this.scene.fog.color.copy(this.tmpColorA);
+    }
+    // Glow outer terrarium fairy bulbs & corner brass lanterns warmer at dusk/night & rain!
+    if (this.terrariumBulbMat) {
+      this.terrariumBulbMat.emissiveIntensity = 0.48 + isNight * 1.65 + isSunset * 0.72 + r * 0.45;
+    }
+    if (this.terrariumGlassMat) {
+      this.terrariumGlassMat.opacity = 0.075 + isDay * 0.03 + isNight * 0.025;
     }
     this.renderer.toneMappingExposure = 0.98 + isDay * 0.14 + lv * 0.04 - r * 0.05;
   }

@@ -84,14 +84,14 @@ export function StageSelectModal({
       className="fixed inset-0 z-40 flex items-center justify-center bg-black/72 backdrop-blur-sm p-3 sm:p-6"
       role="dialog"
       aria-modal="true"
-      aria-label="ステージ選択"
+      aria-label="チーズを探そう"
     >
       <div className="flex w-full max-w-4xl max-h-[90vh] flex-col rounded-3xl bg-[#1d1510] border border-[#f5b301]/30 shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between gap-4 border-b border-white/10 px-5 py-4 sm:px-6">
           <div className="min-w-0">
             <h2 className="font-display text-xl sm:text-2xl font-bold text-[#ffd54a] whitespace-nowrap">
-              ステージ選択
+              チーズを探そう
             </h2>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-[#e8d4be]">
               <span className="inline-flex items-center gap-1 font-bold text-[#ffd54a] font-num">

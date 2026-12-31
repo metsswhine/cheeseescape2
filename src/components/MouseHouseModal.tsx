@@ -369,7 +369,7 @@ export function MouseHouseModal({
               className="game-btn flex items-center gap-1.5 rounded-xl bg-[#f5b301] px-3 py-2 text-xs sm:text-sm font-black text-[#23160a] shadow-lg hover:bg-[#ffc42b] whitespace-nowrap"
             >
               <Map className="w-4 h-4" />
-              コース選択
+              チーズを探そう
             </button>
           )}
           <button
