@@ -51,6 +51,26 @@ export type ModelLoadStatus = 'loading' | 'loaded' | 'missing' | 'error';
 
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 
+export type GraphicsPreset = 'auto' | 'high' | 'medium' | 'low';
+
+export type ToneMappingMode = 'agx' | 'aces';
+
+export interface GraphicsSettings {
+  preset: GraphicsPreset;
+  /** 0.65 - 1.0 multiplier applied to capped device pixel ratio */
+  resolutionScale: number;
+  shadowQuality: 'high' | 'medium' | 'off';
+  reflectionQuality: 'high' | 'medium' | 'low';
+  ssaoEnabled: boolean;
+  aaEnabled: boolean;
+  /** 0.35 - 1.0 multiplier for dynamic particle spawns */
+  particleScale: number;
+  toneMapping: ToneMappingMode;
+  dofEnabled: boolean;
+  motionBlurEnabled: boolean;
+  volumetricFogEnabled: boolean;
+}
+
 export interface ModelInspection {
   slot: ModelSlot;
   expectedFilename: string;
@@ -143,4 +163,5 @@ export interface HudSnapshot {
   targetTimeSec: number;
   lastRaceStars: import('./progress').RaceStarAward | null;
   graphicsQuality: GraphicsQuality;
+  graphicsSettings: GraphicsSettings;
 }

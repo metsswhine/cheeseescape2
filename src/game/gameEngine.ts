@@ -17,8 +17,10 @@ import { buildKitchenCourse, switchCourseVisualPhase, type BuiltCourse } from '.
 import { createCheeseWedgeGeometry, createSculptedCoinGeometry } from './geometryCraft';
 import { CinematicLightingRig } from './lightingRig';
 import {
+  buildPresetSettings,
   CinematicPostProcessor,
-  loadSavedGraphicsQuality,
+  loadSavedGraphicsSettings,
+  saveGraphicsSettings,
 } from './postProcessing';
 import { GameModelLoader, type LoadedGLBAssets } from './modelLoader';
 import { MouseCharacter, type MouseAnimState } from './mouseCharacter';
@@ -30,7 +32,9 @@ import type {
   CheeseAttachConfig,
   EventBanner,
   GameState,
+  GraphicsPreset,
   GraphicsQuality,
+  GraphicsSettings,
   HudMouseMarker,
   HudSnapshot,
   ModelSlot,
@@ -78,6 +82,11 @@ export class CheeseEscapeEngine {
   private lightingRig: CinematicLightingRig;
   // Post-processing pipeline (DOF, Motion Blur, Bloom, CA, Vignette, Color Grading, Event Flashes)
   private postProcessor: CinematicPostProcessor;
+  private isMobile = false;
+  private graphicsSettings: GraphicsSettings;
+  private fpsSampleSum = 0;
+  private fpsSampleCount = 0;
+  private autoGovernorCooldown = 0;
   private lastCamX = 0;
   private lastPlayerX = 0;
   private lastFrameDt = 0.016;
@@ -147,15 +156,22 @@ export class CheeseEscapeEngine {
     this.bestTimeSec = this.readBestTime();
 
     this.isSoftwareGl = detectSoftwareWebGL();
+    const isMobile = /iPhone|iPad|Android/i.test(navigator.userAgent);
+    this.isMobile = isMobile;
+    this.graphicsSettings = loadSavedGraphicsSettings(this.isSoftwareGl, isMobile);
+
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isSoftwareGl,
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMapping =
+      this.graphicsSettings.toneMapping === 'agx'
+        ? THREE.AgXToneMapping
+        : THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.06;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+    this.renderer.setPixelRatio(this.computeEffectivePixelRatio());
+    this.renderer.shadowMap.enabled = !this.isSoftwareGl && this.graphicsSettings.shadowQuality !== 'off';
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     const width = Math.max(1, container.clientWidth);
@@ -173,17 +189,19 @@ export class CheeseEscapeEngine {
 
     // Scene & cinematic lighting / baked multi-bounce PMREM GI / soft shadows / light shafts
     this.scene = new THREE.Scene();
-    const isMobile = /iPhone|iPad|Android/i.test(navigator.userAgent);
     this.lightingRig = new CinematicLightingRig(this.scene, this.renderer, this.isSoftwareGl, isMobile);
+    this.lightingRig.applyShadowQuality(this.graphicsSettings.shadowQuality);
+    this.lightingRig.setReflectionMultiplier(
+      this.reflectionMultiplierFor(this.graphicsSettings.reflectionQuality),
+    );
 
     this.cameraRig = new CameraRig(width / height);
-    const initialQuality = loadSavedGraphicsQuality(this.isSoftwareGl, isMobile);
     this.postProcessor = new CinematicPostProcessor(
       this.renderer,
       this.scene,
       this.cameraRig.camera,
       this.isSoftwareGl,
-      initialQuality,
+      this.graphicsSettings,
     );
     this.textures = createProceduralTextures(this.renderer, this.isSoftwareGl);
 
@@ -789,6 +807,12 @@ export class CheeseEscapeEngine {
     this.emitHud(true);
   }
 
+  private scaleParticleCount(count: number): number {
+    const s = this.graphicsSettings.particleScale;
+    if (count <= 1) return Math.random() <= s ? 1 : 0;
+    return Math.max(1, Math.round(count * s));
+  }
+
   private spawnBurst(
     x: number,
     y: number,
@@ -797,8 +821,9 @@ export class CheeseEscapeEngine {
     count: number,
     speed: number,
   ): void {
+    const targetCount = this.scaleParticleCount(count);
     let spawned = 0;
-    for (let i = 0; i < this.particles.length && spawned < count; i++) {
+    for (let i = 0; i < this.particles.length && spawned < targetCount; i++) {
       const p = this.particles[i];
       if (p.active) continue;
       p.active = true;
@@ -813,7 +838,7 @@ export class CheeseEscapeEngine {
       this.particleMesh.setColorAt(i, p.color);
       spawned += 1;
     }
-    if (this.particleMesh.instanceColor) {
+    if (spawned > 0 && this.particleMesh.instanceColor) {
       this.particleMesh.instanceColor.needsUpdate = true;
     }
   }
@@ -828,8 +853,9 @@ export class CheeseEscapeEngine {
     spread: number,
     rise: number,
   ): void {
+    const targetCount = this.scaleParticleCount(count);
     let spawned = 0;
-    for (let i = 0; i < this.particles.length && spawned < count; i++) {
+    for (let i = 0; i < this.particles.length && spawned < targetCount; i++) {
       const p = this.particles[i];
       if (p.active) continue;
       p.active = true;
@@ -857,8 +883,9 @@ export class CheeseEscapeEngine {
     colorHex: number,
     count: number,
   ): void {
+    const targetCount = this.scaleParticleCount(count);
     let spawned = 0;
-    for (let i = 0; i < this.particles.length && spawned < count; i++) {
+    for (let i = 0; i < this.particles.length && spawned < targetCount; i++) {
       const p = this.particles[i];
       if (p.active) continue;
       p.active = true;
@@ -890,10 +917,74 @@ export class CheeseEscapeEngine {
     this.postProcessor.setStageGrade(isMoody, phase === 'return');
   }
 
-  public setGraphicsQuality(next: GraphicsQuality): void {
-    this.postProcessor.setQuality(next);
+  private computeEffectivePixelRatio(): number {
+    if (this.isSoftwareGl) return 1;
+    const base = Math.min(window.devicePixelRatio, 2);
+    return Math.max(0.65, base * this.graphicsSettings.resolutionScale);
+  }
+
+  private reflectionMultiplierFor(q: 'high' | 'medium' | 'low'): number {
+    if (q === 'high') return 1.0;
+    if (q === 'medium') return 0.78;
+    return 0.55;
+  }
+
+  private syncRendererResolution(): void {
+    const w = Math.max(1, this.container.clientWidth);
+    const h = Math.max(1, this.container.clientHeight);
+    this.cameraRig.resize(w, h);
+    this.renderer.setPixelRatio(this.computeEffectivePixelRatio());
+    this.renderer.setSize(w, h);
+    this.postProcessor.resize(w, h);
+  }
+
+  public applyGraphicsSettings(next: GraphicsSettings, persist = true): void {
+    this.graphicsSettings = this.isSoftwareGl
+      ? buildPresetSettings('low', true, this.isMobile)
+      : {
+          ...next,
+          resolutionScale: THREE.MathUtils.clamp(next.resolutionScale, 0.65, 1.0),
+          particleScale: THREE.MathUtils.clamp(next.particleScale, 0.35, 1.0),
+        };
+    if (persist && !this.isSoftwareGl) {
+      saveGraphicsSettings(this.graphicsSettings);
+      this.fpsSampleSum = 0;
+      this.fpsSampleCount = 0;
+      this.autoGovernorCooldown = 2.0;
+    }
+
+    this.lightingRig.applyShadowQuality(this.graphicsSettings.shadowQuality);
+    this.lightingRig.setReflectionMultiplier(
+      this.reflectionMultiplierFor(this.graphicsSettings.reflectionQuality),
+    );
+    this.postProcessor.applySettings(this.graphicsSettings);
     this.syncStageColorGrade(this.phase);
+    this.syncRendererResolution();
     this.emitHud(true);
+  }
+
+  public setGraphicsPreset(preset: GraphicsPreset): void {
+    const next = buildPresetSettings(preset, this.isSoftwareGl, this.isMobile);
+    this.applyGraphicsSettings(next, true);
+  }
+
+  public updateGraphicsSetting<K extends keyof GraphicsSettings>(
+    key: K,
+    value: GraphicsSettings[K],
+  ): void {
+    if (key === 'preset') {
+      this.setGraphicsPreset(value as GraphicsPreset);
+      return;
+    }
+    const next: GraphicsSettings = {
+      ...this.graphicsSettings,
+      [key]: value,
+    };
+    this.applyGraphicsSettings(next, true);
+  }
+
+  public setGraphicsQuality(next: GraphicsQuality): void {
+    this.setGraphicsPreset(next);
   }
 
   public cycleGraphicsQuality(): void {
@@ -901,7 +992,7 @@ export class CheeseEscapeEngine {
     const order: GraphicsQuality[] = ['high', 'medium', 'low'];
     const idx = order.indexOf(cur);
     const next = order[(idx + 1) % order.length];
-    this.setGraphicsQuality(next);
+    this.setGraphicsPreset(next);
   }
 
   private updateParticles(dt: number): void {
@@ -1549,8 +1640,11 @@ export class CheeseEscapeEngine {
             heavy ? 4.4 : 2.6,
             heavy ? 2.8 : 1.7,
           );
-          if (m.profile.isPlayer && heavy) {
-            this.cameraRig.addShake(0.2);
+          if (m.profile.isPlayer) {
+            this.cameraRig.addLandingDip(heavy ? 0.95 : 0.4);
+            if (heavy) {
+              this.cameraRig.addShake(0.2);
+            }
           }
         } else if (m.speed > 4.5 && Math.random() < dt * (m.profile.isPlayer ? 13 : 4.2)) {
           // Fine continuous running dust behind grounded feet
@@ -1898,16 +1992,12 @@ export class CheeseEscapeEngine {
       targetTimeSec: this.activeTargetTimeSec,
       lastRaceStars: this.lastRaceStars,
       graphicsQuality: this.postProcessor.getQuality(),
+      graphicsSettings: { ...this.graphicsSettings },
     });
   }
 
   private handleResize = (): void => {
-    const w = Math.max(1, this.container.clientWidth);
-    const h = Math.max(1, this.container.clientHeight);
-    this.cameraRig.resize(w, h);
-    this.renderer.setSize(w, h);
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
-    this.postProcessor.resize(w, h);
+    this.syncRendererResolution();
   };
 
   private afterDraw(cb: () => void): void {
@@ -1965,6 +2055,38 @@ export class CheeseEscapeEngine {
     const activeBase = this.phase === 'return' ? this.activeBaseReturnSpeed : this.activeBaseOutboundSpeed;
     const speedRatio = this.player.speed / Math.max(0.5, activeBase);
 
+    // Gentle auto-FPS governor (only when user keeps preset on 'auto' on real GPU)
+    if (!this.isSoftwareGl && this.graphicsSettings.preset === 'auto') {
+      if (this.autoGovernorCooldown > 0) {
+        this.autoGovernorCooldown -= dt;
+      } else if (this.gameState === 'outbound' || this.gameState === 'return') {
+        this.fpsSampleSum += dt;
+        this.fpsSampleCount += 1;
+        if (this.fpsSampleCount >= 45) {
+          const avgDt = this.fpsSampleSum / this.fpsSampleCount;
+          this.fpsSampleSum = 0;
+          this.fpsSampleCount = 0;
+          if (avgDt > 0.029) {
+            const s = this.graphicsSettings;
+            if (s.resolutionScale > 0.86) {
+              this.applyGraphicsSettings({ ...s, resolutionScale: 0.84 }, false);
+              this.autoGovernorCooldown = 2.5;
+            } else if (s.dofEnabled) {
+              this.applyGraphicsSettings({ ...s, dofEnabled: false }, false);
+              this.autoGovernorCooldown = 2.5;
+            } else if (s.ssaoEnabled) {
+              this.applyGraphicsSettings({ ...s, ssaoEnabled: false }, false);
+              this.autoGovernorCooldown = 2.5;
+            } else if (s.resolutionScale > 0.72) {
+              this.applyGraphicsSettings({ ...s, resolutionScale: 0.72 }, false);
+              this.autoGovernorCooldown = 3.0;
+            }
+          }
+        }
+      }
+    }
+
+    const fogState = this.lightingRig.getFogState();
     this.postProcessor.render({
       time: this.elapsedTotal,
       dt,
@@ -1978,6 +2100,9 @@ export class CheeseEscapeEngine {
       focusDistance,
       cameraNear: cam.near,
       cameraFar: cam.far,
+      cameraFovDeg: cam.fov,
+      fogColor: fogState.color,
+      fogDensity: fogState.density,
     });
     this.emitHud(false);
     this.scheduleNextFrame();

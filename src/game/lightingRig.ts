@@ -1258,6 +1258,7 @@ export class CinematicLightingRig {
   private activeEnvFamily: EnvFamily | null = null;
   private isSoftwareGl: boolean;
   private isMobile: boolean;
+  private reflectionMultiplier = 1.0;
 
   private activeMood: StageLightingMood;
   private shaftGroup: THREE.Group;
@@ -1428,9 +1429,9 @@ export class CinematicLightingRig {
     this.rimLight.intensity = mood.rimIntensity;
 
     this.setEnvironmentFamily(mood.envFamily);
-    this.scene.environmentIntensity = mood.envIntensity;
+    this.scene.environmentIntensity = mood.envIntensity * this.reflectionMultiplier;
 
-    // Calibrated ACES Filmic exposure per stage prevents blown whites & crushed shadows
+    // Calibrated tone-mapping exposure per stage prevents blown whites & crushed shadows
     this.renderer.toneMappingExposure = mood.exposure;
 
     for (const mat of this.shaftMaterials) {
@@ -1449,6 +1450,45 @@ export class CinematicLightingRig {
         dm.opacity = mood.dustOpacity;
       }
     }
+  }
+
+  public getFogState(): { color: number; density: number } {
+    return {
+      color: this.fog.color.getHex(),
+      density: this.fog.density,
+    };
+  }
+
+  public applyShadowQuality(quality: 'high' | 'medium' | 'off'): void {
+    if (this.isSoftwareGl || quality === 'off') {
+      this.keyLight.castShadow = false;
+      this.renderer.shadowMap.enabled = false;
+      return;
+    }
+    this.renderer.shadowMap.enabled = true;
+    this.keyLight.castShadow = true;
+    const targetSize = quality === 'high' ? 2048 : 1024;
+    const radius = quality === 'high' ? 2.8 : 2.0;
+    const frustum = quality === 'high' ? 21 : 23;
+    this.keyLight.shadow.radius = radius;
+    this.keyLight.shadow.camera.left = -frustum;
+    this.keyLight.shadow.camera.right = frustum;
+    this.keyLight.shadow.camera.top = frustum;
+    this.keyLight.shadow.camera.bottom = -frustum;
+    this.keyLight.shadow.camera.updateProjectionMatrix();
+    if (this.keyLight.shadow.mapSize.x !== targetSize || this.keyLight.shadow.mapSize.y !== targetSize) {
+      this.keyLight.shadow.mapSize.set(targetSize, targetSize);
+      if (this.keyLight.shadow.map) {
+        this.keyLight.shadow.map.dispose();
+        this.keyLight.shadow.map = null;
+      }
+    }
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  public setReflectionMultiplier(mult: number): void {
+    this.reflectionMultiplier = THREE.MathUtils.clamp(mult, 0.25, 1.35);
+    this.scene.environmentIntensity = this.activeMood.envIntensity * this.reflectionMultiplier;
   }
 
   public update(elapsedTotal: number, focusX: number, focusZ: number): void {

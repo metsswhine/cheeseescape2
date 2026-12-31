@@ -24,11 +24,20 @@ import {
   loadProgress,
   type ProgressData,
 } from './game/progress';
-import type { CheeseAttachConfig, HudSnapshot, ModelSlot, StageId } from './game/types';
+import type {
+  CheeseAttachConfig,
+  GraphicsPreset,
+  GraphicsSettings,
+  HudSnapshot,
+  ModelSlot,
+  StageId,
+} from './game/types';
+import { buildPresetSettings } from './game/postProcessing';
 import { GameHud } from './components/GameHud';
 import { ModelManagerModal } from './components/ModelManagerModal';
 import { StageSelectModal } from './components/StageSelectModal';
 import { MouseHouseModal } from './components/MouseHouseModal';
+import { GraphicsSettingsModal } from './components/GraphicsSettingsModal';
 
 function formatClock(sec: number): string {
   const s = Math.max(0, Math.floor(sec));
@@ -92,6 +101,7 @@ const INITIAL_HUD: HudSnapshot = {
   targetTimeSec: STAGE_TARGET_TIMES.kitchen,
   lastRaceStars: null,
   graphicsQuality: 'high',
+  graphicsSettings: buildPresetSettings('auto', false, false),
 };
 
 export default function App() {
@@ -99,6 +109,7 @@ export default function App() {
   const engineRef = useRef<CheeseEscapeEngine | null>(null);
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [modelsOpen, setModelsOpen] = useState(false);
+  const [graphicsOpen, setGraphicsOpen] = useState(false);
   const [stageSelectOpen, setStageSelectOpen] = useState(false);
   const [houseOpen, setHouseOpen] = useState(false);
   const [progress, setProgress] = useState<ProgressData>(() => loadProgress());
@@ -162,7 +173,12 @@ export default function App() {
   const handleHoldDir = (dir: -1 | 0 | 1) => engineRef.current?.setHoldDir(dir);
   const handleJump = () => engineRef.current?.jump();
   const handleMute = () => engineRef.current?.toggleMute();
-  const handleCycleQuality = () => engineRef.current?.cycleGraphicsQuality();
+  const handleSelectGraphicsPreset = (preset: GraphicsPreset) =>
+    engineRef.current?.setGraphicsPreset(preset);
+  const handleUpdateGraphicsSetting = <K extends keyof GraphicsSettings>(
+    key: K,
+    value: GraphicsSettings[K],
+  ) => engineRef.current?.updateGraphicsSetting(key, value);
   const handleCheeseConfig = (next: Partial<CheeseAttachConfig>) =>
     engineRef.current?.updateCheeseConfig(next);
   const handleUploadGLB = async (slot: ModelSlot, file: File) => {
@@ -203,12 +219,19 @@ export default function App() {
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={handleCycleQuality}
-                aria-label="グラフィック品質を切り替え"
+                onClick={() => setGraphicsOpen(true)}
+                aria-label="描画・画質設定を開く"
                 className="pointer-events-auto game-btn flex items-center gap-1.5 rounded-xl bg-[#1f1610]/80 border border-white/15 px-3 py-2 text-xs font-bold text-[#f7ead6] hover:bg-[#2c2017] whitespace-nowrap"
               >
                 <Sparkles className="w-4 h-4 text-[#ffd043]" />
-                画質:{hud.graphicsQuality === 'high' ? '高' : hud.graphicsQuality === 'medium' ? '中' : '低'}
+                画質:
+                {hud.graphicsSettings.preset === 'auto'
+                  ? '自動'
+                  : hud.graphicsSettings.preset === 'high'
+                    ? '高'
+                    : hud.graphicsSettings.preset === 'medium'
+                      ? '中'
+                      : '低'}
               </button>
               <button
                 type="button"
@@ -289,7 +312,7 @@ export default function App() {
             onJump={handleJump}
             onToggleMute={handleMute}
             onOpenModels={() => setModelsOpen(true)}
-            onCycleQuality={handleCycleQuality}
+            onOpenGraphics={() => setGraphicsOpen(true)}
           />
         )}
 
@@ -554,6 +577,15 @@ export default function App() {
         cheeseConfig={hud.cheeseConfig}
         onUpdateCheeseConfig={handleCheeseConfig}
         onUploadGLB={handleUploadGLB}
+      />
+
+      {/* Graphics & Rendering Settings Modal */}
+      <GraphicsSettingsModal
+        open={graphicsOpen}
+        onClose={() => setGraphicsOpen(false)}
+        settings={hud.graphicsSettings}
+        onSelectPreset={handleSelectGraphicsPreset}
+        onUpdateSetting={handleUpdateGraphicsSetting}
       />
     </div>
   );

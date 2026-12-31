@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { ChevronLeft, ChevronRight, ArrowUp, Volume2, VolumeX, Box, Sparkles } from 'lucide-react';
-import type { GraphicsQuality, HudSnapshot } from '../game/types';
+import type { GraphicsPreset, HudSnapshot } from '../game/types';
 import mouseGrayImg from '../assets/images/mouse_closeup_gray_1798362514465.jpg';
 import mouseCreamImg from '../assets/images/mouse_closeup_cream_1798362516567.jpg';
 import mouseBrownImg from '../assets/images/mouse_closeup_brown_1798362517565.jpg';
@@ -21,10 +21,11 @@ interface GameHudProps {
   onJump: () => void;
   onToggleMute: () => void;
   onOpenModels: () => void;
-  onCycleQuality: () => void;
+  onOpenGraphics: () => void;
 }
 
-const QUALITY_LABEL: Record<GraphicsQuality, string> = {
+const PRESET_LABEL: Record<GraphicsPreset, string> = {
+  auto: '自動',
   high: '高',
   medium: '中',
   low: '低',
@@ -43,7 +44,7 @@ export function GameHud({
   onJump,
   onToggleMute,
   onOpenModels,
-  onCycleQuality,
+  onOpenGraphics,
 }: GameHudProps) {
   const isReturn = hud.phase === 'return';
   const showControls = hud.gameState === 'outbound' || hud.gameState === 'return';
@@ -95,13 +96,13 @@ export function GameHud({
             <div className="pointer-events-auto flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={onCycleQuality}
-                title={`画質切替（現在: ${QUALITY_LABEL[hud.graphicsQuality]}）`}
-                aria-label="グラフィック品質を切り替え"
+                onClick={onOpenGraphics}
+                title={`描画設定（現在: ${PRESET_LABEL[hud.graphicsSettings.preset]}）`}
+                aria-label="描画・画質設定を開く"
                 className="flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold text-[#ffd043] hover:bg-white/12 hover:text-white transition-colors whitespace-nowrap"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>{QUALITY_LABEL[hud.graphicsQuality]}</span>
+                <span>{PRESET_LABEL[hud.graphicsSettings.preset]}</span>
               </button>
               <button
                 type="button"

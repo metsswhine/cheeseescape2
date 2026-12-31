@@ -655,6 +655,10 @@ interface MaterialRecipe {
   sheenColor?: number;
   ior?: number;
   anisotropy?: number;
+  transmission?: number;
+  thickness?: number;
+  attenuationColor?: number;
+  attenuationDistance?: number;
 }
 
 function classifyMaterial(matNameRaw: string, existingRough: number, existingMetal: number): MaterialRecipe | null {
@@ -704,14 +708,18 @@ function classifyMaterial(matNameRaw: string, existingRough: number, existingMet
   if (n.includes('glass')) {
     return {
       family: 'glass',
-      roughness: 0.1,
-      metalness: 0.05,
-      normalScale: 0.08,
+      roughness: 0.08,
+      metalness: 0.02,
+      normalScale: 0.06,
       aoIntensity: 0.0,
-      envMapIntensity: 1.6,
+      envMapIntensity: 1.65,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.04,
+      clearcoatRoughness: 0.03,
       ior: 1.52,
+      transmission: 0.82,
+      thickness: 0.35,
+      attenuationColor: 0xe6f7ff,
+      attenuationDistance: 4.5,
     };
   }
   if (n.includes('teeth') || n.includes('tooth')) {
@@ -751,26 +759,29 @@ function classifyMaterial(matNameRaw: string, existingRough: number, existingMet
   if (n.includes('fur') || n.includes('ear shadow') || n.includes('hair') || n.includes('coat')) {
     return {
       family: 'fur',
-      roughness: 0.92,
+      roughness: 0.9,
       metalness: 0.0,
-      normalScale: 0.85,
+      normalScale: 0.92,
       aoIntensity: 0.55,
-      envMapIntensity: 0.65,
-      sheen: 0.78,
-      sheenRoughness: 0.68,
+      envMapIntensity: 0.68,
+      sheen: 0.9,
+      sheenRoughness: 0.62,
       sheenColor: 0xfff4e6,
     };
   }
   if (n.includes('cheese')) {
     return {
       family: 'cheese',
-      roughness: 0.52,
+      roughness: 0.5,
       metalness: 0.0,
       normalScale: 0.78,
       aoIntensity: 0.45,
-      envMapIntensity: 0.85,
-      clearcoat: 0.18,
-      clearcoatRoughness: 0.36,
+      envMapIntensity: 0.88,
+      clearcoat: 0.2,
+      clearcoatRoughness: 0.34,
+      sheen: 0.36,
+      sheenRoughness: 0.7,
+      sheenColor: 0xffe48a,
     };
   }
   if (n.includes('cork')) {
@@ -814,8 +825,8 @@ function classifyMaterial(matNameRaw: string, existingRough: number, existingMet
       metalness: Math.max(0.76, existingMetal),
       normalScale: 0.55,
       aoIntensity: 0.42,
-      envMapIntensity: 1.35,
-      anisotropy: 0.35,
+      envMapIntensity: 1.38,
+      anisotropy: 0.42,
     };
   }
   if (n.includes('stainless') || n.includes('polished steel') || n.includes('steel') || n.includes('chrome') || n.includes('metal')) {
@@ -825,8 +836,8 @@ function classifyMaterial(matNameRaw: string, existingRough: number, existingMet
       metalness: Math.max(0.86, existingMetal),
       normalScale: 0.45,
       aoIntensity: 0.28,
-      envMapIntensity: 1.45,
-      anisotropy: 0.65,
+      envMapIntensity: 1.48,
+      anisotropy: 0.72,
     };
   }
   if (n.includes('ceramic') || n.includes('porcelain') || n.includes('tile')) {
@@ -848,9 +859,9 @@ function classifyMaterial(matNameRaw: string, existingRough: number, existingMet
       metalness: 0.0,
       normalScale: 0.92,
       aoIntensity: 0.62,
-      envMapIntensity: 0.5,
-      sheen: 0.55,
-      sheenRoughness: 0.78,
+      envMapIntensity: 0.52,
+      sheen: 0.68,
+      sheenRoughness: 0.74,
       sheenColor: 0xfff8f0,
     };
   }
@@ -875,15 +886,19 @@ function classifyMaterial(matNameRaw: string, existingRough: number, existingMet
     };
   }
   if (n.includes('tomato') || n.includes('carrot') || n.includes('lemon') || n.includes('herb') || n.includes('plant') || n.includes('leaves')) {
+    const isTomato = n.includes('tomato');
     return {
       family: 'organic',
-      roughness: n.includes('tomato') || n.includes('lemon') ? 0.3 : 0.62,
+      roughness: isTomato || n.includes('lemon') ? 0.3 : 0.62,
       metalness: 0.0,
       normalScale: 0.38,
       aoIntensity: 0.32,
-      envMapIntensity: 0.88,
-      clearcoat: n.includes('tomato') ? 0.55 : n.includes('lemon') ? 0.25 : 0.0,
+      envMapIntensity: 0.9,
+      clearcoat: isTomato ? 0.58 : n.includes('lemon') ? 0.25 : 0.0,
       clearcoatRoughness: 0.22,
+      sheen: isTomato ? 0.3 : undefined,
+      sheenRoughness: isTomato ? 0.65 : undefined,
+      sheenColor: isTomato ? 0xff8f6e : undefined,
     };
   }
   if (n.includes('paper') || n.includes('label') || n.includes('book')) {
@@ -978,6 +993,7 @@ export function buildUpgradedMaterial(
     (recipe.clearcoat ?? 0) > 0 ||
     (recipe.sheen ?? 0) > 0 ||
     (recipe.anisotropy ?? 0) > 0 ||
+    (recipe.transmission ?? 0) > 0 ||
     source instanceof THREE.MeshPhysicalMaterial;
 
   const mat = needsPhysical
@@ -1022,6 +1038,14 @@ export function buildUpgradedMaterial(
     if (recipe.sheenColor !== undefined) mat.sheenColor.setHex(recipe.sheenColor);
     if (recipe.ior !== undefined) mat.ior = recipe.ior;
     if (recipe.anisotropy !== undefined && !pbr.isLowMem) mat.anisotropy = recipe.anisotropy;
+    if ((recipe.transmission ?? 0) > 0 && !pbr.isLowMem) {
+      mat.transmission = recipe.transmission!;
+      mat.thickness = recipe.thickness ?? 0.35;
+      if (recipe.attenuationColor !== undefined) mat.attenuationColor.setHex(recipe.attenuationColor);
+      if (recipe.attenuationDistance !== undefined) mat.attenuationDistance = recipe.attenuationDistance;
+      mat.transparent = false;
+      mat.opacity = 1.0;
+    }
   }
 
   return mat;
