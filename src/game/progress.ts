@@ -13,6 +13,8 @@ export interface ProgressData {
   starsByStage: Partial<Record<StageId, StageStars>>;
   spentStars: number;
   houseLevels: Record<HouseSlot, number>;
+  /** Individual unlocked furniture & decoration IDs in the 3D Mouse Home */
+  ownedItems?: Record<string, boolean>;
 }
 
 export interface RaceStarAward {
@@ -49,9 +51,15 @@ export const STAGE_ORDER: readonly StageId[] = [
   'oldhouse',
   'ofuro',
   'closet',
+  'toyroom',
+  'bookshelf',
+  'walkincloset',
+  'garden',
+  'aquarium',
+  'fireworks',
 ];
 
-export const MAX_TOTAL_STARS = STAGE_ORDER.length * 3; // 54
+export const MAX_TOTAL_STARS = STAGE_ORDER.length * 3;
 
 /**
  * Tight, barely achievable target clear times (seconds) per stage.
@@ -77,6 +85,12 @@ export const STAGE_TARGET_TIMES: Record<StageId, number> = {
   oldhouse: 109,
   ofuro: 106,
   closet: 106,
+  toyroom: 106,
+  bookshelf: 108,
+  walkincloset: 106,
+  garden: 106,
+  aquarium: 106,
+  fireworks: 104,
 };
 
 /**
@@ -117,6 +131,7 @@ export function createEmptyProgress(): ProgressData {
     starsByStage: {},
     spentStars: 0,
     houseLevels: { ...DEFAULT_HOUSE_LEVELS },
+    ownedItems: {},
   };
 }
 
@@ -161,11 +176,19 @@ export function loadProgress(): ProgressData {
         ? Math.max(0, Math.floor(parsed.spentStars))
         : 0;
 
+    const ownedItems: Record<string, boolean> = {};
+    if (parsed.ownedItems && typeof parsed.ownedItems === 'object') {
+      for (const [k, v] of Object.entries(parsed.ownedItems)) {
+        if (v === true) ownedItems[k] = true;
+      }
+    }
+
     return {
       version: 1,
       starsByStage,
       spentStars,
       houseLevels,
+      ownedItems,
     };
   } catch {
     return createEmptyProgress();
@@ -286,7 +309,7 @@ export function upgradeHouseSlot(
 ): ProgressData | null {
   const currentLevel = progress.houseLevels[slot] ?? 0;
   if (currentLevel >= 3) return null;
-  if (getAvailableStars(progress) < cost) return null;
+  if (cost < 0 || getAvailableStars(progress) < cost) return null;
 
   const next: ProgressData = {
     ...progress,
@@ -299,3 +322,28 @@ export function upgradeHouseSlot(
   saveProgress(next);
   return next;
 }
+
+export function isHouseItemOwned(progress: ProgressData, itemId: string): boolean {
+  return Boolean(progress.ownedItems?.[itemId]);
+}
+
+export function purchaseHouseItem(
+  progress: ProgressData,
+  itemId: string,
+  cost: number,
+): ProgressData | null {
+  if (isHouseItemOwned(progress, itemId)) return null;
+  if (cost < 0 || getAvailableStars(progress) < cost) return null;
+
+  const next: ProgressData = {
+    ...progress,
+    spentStars: progress.spentStars + cost,
+    ownedItems: {
+      ...(progress.ownedItems ?? {}),
+      [itemId]: true,
+    },
+  };
+  saveProgress(next);
+  return next;
+}
+

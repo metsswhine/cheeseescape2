@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Play, Star, X, Trophy, Flag, Timer, Lock } from 'lucide-react';
 import { BEST_TIME_STORAGE_KEY, STAGE_CONFIGS } from '../game/config';
 import {
@@ -54,6 +55,9 @@ export function StageSelectModal({
   onSelectStage,
   onStartStage,
 }: StageSelectModalProps) {
+  // TODO: 本番リリース前に削除（全ステージをデバッグ表示する一時トグル）
+  const [debugShowAll, setDebugShowAll] = useState(false);
+
   if (!open) return null;
 
   const totalEarned = countTotalEarnedStars(progress);
@@ -69,8 +73,10 @@ export function StageSelectModal({
       : selectedStage === 'kitchen2'
         ? kitchen2CourseReady
         : true;
-  const selUnlocked = isStageUnlocked(progress, selectedStage, livingCourseReady, kitchen2CourseReady);
-  const selRevealed = selIndex === 0 || selStars.goal;
+  const selUnlocked =
+    debugShowAll ||
+    isStageUnlocked(progress, selectedStage, livingCourseReady, kitchen2CourseReady);
+  const selRevealed = debugShowAll || selIndex === 0 || selStars.goal;
   const selCanPlay = selReady && selUnlocked;
 
   return (
@@ -98,14 +104,29 @@ export function StageSelectModal({
               <span className="font-num text-[#cbb69b]">所持 {available}</span>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="閉じる"
-            className="game-btn flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-[#fff8ee] hover:bg-white/20"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {/* TODO: 本番リリース前に削除 */}
+            <button
+              type="button"
+              onClick={() => setDebugShowAll((prev) => !prev)}
+              aria-pressed={debugShowAll}
+              className={`game-btn rounded-xl border border-dashed px-3 py-2 text-xs font-bold whitespace-nowrap transition-colors ${
+                debugShowAll
+                  ? 'border-[#f5b301] bg-[#f5b301]/20 text-[#ffd54a]'
+                  : 'border-[#f5b301]/60 bg-transparent text-[#e8c675] hover:bg-[#f5b301]/10'
+              }`}
+            >
+              デバッグ: 全表示 {debugShowAll ? 'ON' : 'OFF'}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="閉じる"
+              className="game-btn flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-[#fff8ee] hover:bg-white/20"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Stage Grid */}
@@ -124,8 +145,10 @@ export function StageSelectModal({
                   : sid === 'kitchen2'
                     ? kitchen2CourseReady
                     : true;
-              const unlocked = isStageUnlocked(progress, sid, livingCourseReady, kitchen2CourseReady);
-              const revealed = index === 0 || stars.goal;
+              const unlocked =
+                debugShowAll ||
+                isStageUnlocked(progress, sid, livingCourseReady, kitchen2CourseReady);
+              const revealed = debugShowAll || index === 0 || stars.goal;
               const canPlay = ready && unlocked;
 
               return (

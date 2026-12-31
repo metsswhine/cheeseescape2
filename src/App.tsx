@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   RotateCcw,
   Box,
@@ -133,6 +133,11 @@ export default function App() {
     }
   }, [hud.lastRaceStars]);
 
+  const mouseHomeAssets = useMemo(
+    () => (houseOpen && engineRef.current ? engineRef.current.getMouseHomeAssets() : null),
+    [houseOpen, hud.models.mouse.status],
+  );
+
   const handleStart = () => {
     setStageSelectOpen(false);
     setHouseOpen(false);
@@ -163,6 +168,12 @@ export default function App() {
     if (cur === 'jungle') return 'oldhouse';
     if (cur === 'oldhouse') return 'ofuro';
     if (cur === 'ofuro') return 'closet';
+    if (cur === 'closet') return 'toyroom';
+    if (cur === 'toyroom') return 'bookshelf';
+    if (cur === 'bookshelf') return 'walkincloset';
+    if (cur === 'walkincloset') return 'garden';
+    if (cur === 'garden') return 'aquarium';
+    if (cur === 'aquarium') return 'fireworks';
     return 'kitchen';
   };
   const handleNextStage = () => {
@@ -201,98 +212,117 @@ export default function App() {
 
       {/* Title Screen */}
       {hud.gameState === 'title' && (
-        <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-5 sm:p-8">
-          {/* Top bar: cumulative star readout (left) + model/audio controls (right) */}
-          <div className="flex items-start justify-between gap-3">
-            <div className="pointer-events-auto flex flex-col rounded-xl bg-[#1f1610]/78 border border-white/12 px-3.5 py-2 backdrop-blur-sm">
-              <div className="flex items-center gap-1.5 text-xs sm:text-sm font-black text-[#ffd54a] font-num whitespace-nowrap">
-                <Star className="w-4 h-4 fill-[#ffd54a] text-[#ffd54a]" />
+        <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4 sm:p-8">
+          {/* Subtle top & bottom contrast scrims keeping the 3D kitchen wide open */}
+          <div
+            className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#120b07]/72 via-[#120b07]/28 to-transparent"
+            aria-hidden="true"
+          />
+          <div
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-[56%] bg-gradient-to-t from-[#120b07]/90 via-[#120b07]/42 to-transparent"
+            aria-hidden="true"
+          />
+
+          {/* Top bar: sleek star readout (left) + utility controls (right) */}
+          <div className="relative flex items-center justify-between gap-2.5">
+            <div className="pointer-events-auto flex items-center gap-3 rounded-xl bg-[#18110c]/74 border border-white/14 px-3.5 py-2 backdrop-blur-md shadow-[0_6px_20px_rgba(0,0,0,0.38)]">
+              <div className="flex items-center gap-1.5 text-sm font-bold text-[#ffd854] font-num whitespace-nowrap">
+                <Star className="w-4 h-4 fill-[#ffd854] text-[#ffd854]" />
                 <span>
-                  {totalEarnedStars} / {MAX_TOTAL_STARS}
+                  {totalEarnedStars}
+                  <span className="text-white/40 font-normal">/{MAX_TOTAL_STARS}</span>
                 </span>
               </div>
-              <div className="text-[11px] text-[#d9c5ab] font-num whitespace-nowrap">
-                所持 ☆{availableStars}
+              <span className="h-3.5 w-px bg-white/16" aria-hidden="true" />
+              <div className="text-[11px] font-medium text-[#e8d8c2] font-num whitespace-nowrap">
+                所持 <span className="text-[#ffd854] font-bold">☆{availableStars}</span>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setGraphicsOpen(true)}
                 aria-label="描画・画質設定を開く"
-                className="pointer-events-auto game-btn flex items-center gap-1.5 rounded-xl bg-[#1f1610]/80 border border-white/15 px-3 py-2 text-xs font-bold text-[#f7ead6] hover:bg-[#2c2017] whitespace-nowrap"
+                className="pointer-events-auto game-btn flex h-10 items-center gap-1.5 rounded-xl bg-[#18110c]/74 border border-white/14 px-3 text-xs font-bold text-[#f7ede0] backdrop-blur-md shadow-[0_6px_20px_rgba(0,0,0,0.35)] hover:bg-[#2a1e15]/90 hover:border-[#ffd854]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd854] whitespace-nowrap"
               >
-                <Sparkles className="w-4 h-4 text-[#ffd043]" />
-                画質:
-                {hud.graphicsSettings.preset === 'auto'
-                  ? '自動'
-                  : hud.graphicsSettings.preset === 'high'
-                    ? '高'
-                    : hud.graphicsSettings.preset === 'medium'
-                      ? '中'
-                      : '低'}
+                <Sparkles className="w-3.5 h-3.5 text-[#ffd854]" />
+                <span>
+                  {hud.graphicsSettings.preset === 'auto'
+                    ? '画質 自動'
+                    : hud.graphicsSettings.preset === 'high'
+                      ? '画質 高'
+                      : hud.graphicsSettings.preset === 'medium'
+                        ? '画質 中'
+                        : '画質 低'}
+                </span>
               </button>
               <button
                 type="button"
                 onClick={() => setModelsOpen(true)}
-                className="pointer-events-auto game-btn flex items-center gap-1.5 rounded-xl bg-[#1f1610]/80 border border-white/15 px-3 py-2 text-xs font-bold text-[#f7ead6] hover:bg-[#2c2017] whitespace-nowrap"
+                aria-label="3Dモデル設定"
+                className="pointer-events-auto game-btn flex h-10 items-center gap-1.5 rounded-xl bg-[#18110c]/74 border border-white/14 px-3 text-xs font-bold text-[#f7ede0] backdrop-blur-md shadow-[0_6px_20px_rgba(0,0,0,0.35)] hover:bg-[#2a1e15]/90 hover:border-[#ffd854]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd854] whitespace-nowrap"
               >
-                <Box className="w-4 h-4 text-[#ffd043]" />
-                3Dモデル設定
+                <Box className="w-3.5 h-3.5 text-[#ffd854]" />
+                <span className="hidden sm:inline">3Dモデル</span>
               </button>
               <button
                 type="button"
                 onClick={handleMute}
                 aria-label={hud.muted ? 'サウンドをオン' : 'サウンドをオフ'}
-                className="pointer-events-auto game-btn flex items-center justify-center rounded-xl bg-[#1f1610]/80 border border-white/15 p-2 text-[#f7ead6] hover:bg-[#2c2017]"
+                className="pointer-events-auto game-btn flex h-10 w-10 items-center justify-center rounded-xl bg-[#18110c]/74 border border-white/14 text-[#f7ede0] backdrop-blur-md shadow-[0_6px_20px_rgba(0,0,0,0.35)] hover:bg-[#2a1e15]/90 hover:border-[#ffd854]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd854]"
               >
-                {hud.muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+                {hud.muted ? <VolumeX className="w-4 h-4 text-[#cbb69b]" /> : <Volume2 className="w-4 h-4" />}
               </button>
             </div>
           </div>
 
-          {/* Center-bottom playful title & two main menu buttons leaving the 3D scene open */}
-          <div className="mx-auto w-full max-w-md text-center pb-4 sm:pb-8">
-            <h1
-              className="font-display text-5xl sm:text-6xl font-bold tracking-tight text-[#ffd54a]"
-              style={{
-                textShadow: '0 4px 0 #6e3d06, 0 12px 28px rgba(24,14,6,0.75)',
-              }}
-            >
-              CHEESE ESCAPE
+          {/* Center-bottom sleek wordmark & tactile dual CTAs */}
+          <div className="relative mx-auto w-full max-w-md text-center pb-5 sm:pb-9">
+            <h1 className="font-display font-extrabold text-[clamp(2.85rem,11vw,4.35rem)] leading-[0.94] tracking-[-0.035em] select-none">
+              <span className="block hero-wordmark">CHEESE</span>
+              <span className="block hero-wordmark">ESCAPE</span>
             </h1>
-            <p className="mt-2 text-sm sm:text-base font-bold text-[#fff8ee] drop-shadow-[0_2px_8px_rgba(20,12,6,0.9)]">
-              チーズを抱えて、ネコから逃げ切れ！
-            </p>
+
+            <div className="mt-3 flex items-center justify-center gap-3">
+              <span className="h-px w-8 bg-gradient-to-r from-transparent to-[#ffd854]/70" aria-hidden="true" />
+              <p className="text-[13px] sm:text-sm font-bold tracking-[0.06em] text-[#fff6e6] drop-shadow-[0_2px_10px_rgba(12,8,4,0.95)] whitespace-nowrap">
+                チーズを抱えて、ネコから逃げ切れ！
+              </p>
+              <span className="h-px w-8 bg-gradient-to-l from-transparent to-[#ffd854]/70" aria-hidden="true" />
+            </div>
 
             {/* Primary home navigation: Stage Select & Mouse House */}
-            <div className="mt-6 flex items-center justify-center gap-3 max-w-sm mx-auto">
+            <div className="mt-7 grid grid-cols-2 gap-3 max-w-sm mx-auto">
               <button
                 type="button"
                 onClick={() => setStageSelectOpen(true)}
-                className="pointer-events-auto game-btn flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#f5b301] px-5 py-4 text-base font-black text-[#23160a] shadow-[0_6px_0_#a36800,0_14px_26px_rgba(0,0,0,0.45)] hover:bg-[#ffc42b] whitespace-nowrap"
+                className="pointer-events-auto home-cta-primary flex min-h-[58px] items-center justify-center gap-2 rounded-xl border border-[#fff0b3]/60 px-4 py-3.5 text-[15px] sm:text-base font-black tracking-[0.03em] text-[#231407] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fff4c2] whitespace-nowrap"
               >
-                <Map className="w-5 h-5" />
-                ステージ選択
+                <Map className="w-5 h-5 shrink-0" />
+                <span>ステージ選択</span>
               </button>
               <button
                 type="button"
                 onClick={() => setHouseOpen(true)}
-                className="pointer-events-auto game-btn flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#1f1610]/88 border border-[#ffd54a]/50 px-5 py-4 text-base font-bold text-[#fff8ee] shadow-[0_6px_0_#110c08,0_14px_26px_rgba(0,0,0,0.45)] hover:bg-[#2e2117] whitespace-nowrap"
+                className="pointer-events-auto home-cta-secondary flex min-h-[58px] items-center justify-center gap-2 rounded-xl border border-[#ffd854]/42 backdrop-blur-md px-4 py-3.5 text-[15px] sm:text-base font-bold tracking-[0.03em] text-[#fff6e6] hover:border-[#ffd854]/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd854] whitespace-nowrap"
               >
-                <Home className="w-5 h-5 text-[#ffd54a]" />
-                ネズミの家
+                <Home className="w-5 h-5 shrink-0 text-[#ffd854]" />
+                <span>ネズミの家</span>
               </button>
             </div>
 
-            <div className="mt-5 flex flex-col items-center gap-1 text-xs font-medium text-[#f5e6cf] drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
-              <div>左右ドラッグで微調整移動 · 上スワイプでジャンプ</div>
+            <div className="mt-5 flex flex-col items-center gap-1.5 text-[11px] sm:text-xs font-medium tracking-[0.03em] text-[#e8d9c4]/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.95)]">
+              <div className="flex items-center gap-2">
+                <span>左右ドラッグで移動</span>
+                <span className="text-[#ffd854]/60" aria-hidden="true">·</span>
+                <span>上スワイプでジャンプ</span>
+              </div>
               {missingCount > 0 && hud.models.course.status !== 'loading' && (
                 <button
                   type="button"
                   onClick={() => setModelsOpen(true)}
-                  className="pointer-events-auto mt-1 underline decoration-[#ffd54a]/60 underline-offset-2 text-[11px] text-[#ffe0a3] hover:text-white"
+                  className="pointer-events-auto mt-0.5 underline decoration-[#ffd854]/55 underline-offset-2 text-[11px] text-[#ffe0a3] hover:text-white transition-colors"
                 >
                   GLB未添付（{missingCount}件）・プレビュー表示中 → モデルを読み込む
                 </button>
@@ -561,12 +591,14 @@ export default function App() {
         onStartStage={handleStartSelectedStage}
       />
 
-      {/* Mouse House Upgrade Room Modal */}
+      {/* Mouse House 3D Home Room Modal */}
       <MouseHouseModal
         open={houseOpen}
         onClose={() => setHouseOpen(false)}
+        onOpenStageSelect={() => setStageSelectOpen(true)}
         progress={progress}
         onProgressChange={setProgress}
+        mouseAssets={mouseHomeAssets}
       />
 
       {/* 3D Model Inspector / Uploader & Cheese Tuner Modal */}

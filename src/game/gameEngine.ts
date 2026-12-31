@@ -453,7 +453,13 @@ export class CheeseEscapeEngine {
       this.stageId === 'jungle' ||
       this.stageId === 'oldhouse' ||
       this.stageId === 'ofuro' ||
-      this.stageId === 'closet'
+      this.stageId === 'closet' ||
+      this.stageId === 'toyroom' ||
+      this.stageId === 'bookshelf' ||
+      this.stageId === 'walkincloset' ||
+      this.stageId === 'garden' ||
+      this.stageId === 'aquarium' ||
+      this.stageId === 'fireworks'
     ) {
       this.coursePivot.remove(this.course.group);
       this.course.dispose();
@@ -516,6 +522,17 @@ export class CheeseEscapeEngine {
     this.gameState = 'title';
     this.resetPositionsForTitle();
     this.emitHud(true);
+  }
+
+  /** Exposes loaded HeroMouse_v2.glb and procedural PBR textures so the 3D Mouse Home reuses the exact same 4 race mice. */
+  public getMouseHomeAssets(): {
+    mouseGLTF: import('three/addons/loaders/GLTFLoader.js').GLTF | null;
+    textures: ProceduralTextureSet;
+  } {
+    return {
+      mouseGLTF: this.glbAssets?.mouse ?? null,
+      textures: this.textures,
+    };
   }
 
   private get activeLength(): number {
@@ -1888,7 +1905,13 @@ export class CheeseEscapeEngine {
       this.stageId === 'jungle' ||
       this.stageId === 'oldhouse' ||
       this.stageId === 'ofuro' ||
-      this.stageId === 'closet';
+      this.stageId === 'closet' ||
+      this.stageId === 'toyroom' ||
+      this.stageId === 'bookshelf' ||
+      this.stageId === 'walkincloset' ||
+      this.stageId === 'garden' ||
+      this.stageId === 'aquarium' ||
+      this.stageId === 'fireworks';
     const builtinCourseInspection = {
       slot: 'course' as ModelSlot,
       expectedFilename: '(内蔵コース)',
@@ -1922,7 +1945,19 @@ export class CheeseEscapeEngine {
                                   ? '内蔵お風呂場コース'
                                   : this.stageId === 'closet'
                                     ? '内蔵クローゼットコース'
-                                    : '内蔵ホールウェイコース',
+                                    : this.stageId === 'toyroom'
+                                      ? '内蔵おもちゃ部屋コース'
+                                      : this.stageId === 'bookshelf'
+                                        ? '内蔵本棚コース'
+                                        : this.stageId === 'walkincloset'
+                                          ? '内蔵クローゼットコース'
+                                          : this.stageId === 'garden'
+                                            ? '内蔵観葉植物と花壇コース'
+                                            : this.stageId === 'aquarium'
+                                              ? '内蔵水族館コース'
+                                              : this.stageId === 'fireworks'
+                                                ? '内蔵花火コース'
+                                                : '内蔵ホールウェイコース',
     };
     const models = this.glbAssets
       ? {

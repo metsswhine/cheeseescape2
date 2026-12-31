@@ -9,14 +9,15 @@
     margin: 0;
     padding: 0;
     overflow: hidden;
-    font-family: "Noto Sans JP", system-ui, -apple-system, sans-serif;
+    font-family: "Zen Kaku Gothic New", system-ui, -apple-system, sans-serif;
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior: none;
   }
 }
 
 .font-display {
-  font-family: "Fredoka", "Noto Sans JP", sans-serif;
+  font-family: "Bricolage Grotesque", "Zen Kaku Gothic New", sans-serif;
+  letter-spacing: -0.025em;
 }
 
 .font-num {
@@ -33,10 +34,84 @@
 
 /* Tactile button press */
 .game-btn {
-  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease;
+  transition:
+    transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .game-btn:active {
-  transform: translateY(2px) scale(0.98);
+  transform: translateY(2px) scale(0.985);
+}
+
+/* Stylish home primary CTA (amber-gold beveled metal feel with crisp sheen sweep) */
+.home-cta-primary {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, #ffde6b 0%, #f5b301 58%, #df9400 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.62),
+    inset 0 -1px 0 rgba(130, 74, 0, 0.35),
+    0 5px 0 #945c00,
+    0 14px 28px rgba(0, 0, 0, 0.5);
+}
+.home-cta-primary:hover {
+  background: linear-gradient(180deg, #ffe788 0%, #ffc01e 58%, #ea9f00 100%);
+}
+.home-cta-primary:active {
+  transform: translateY(3px) scale(0.985);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 2px 0 #945c00,
+    0 8px 18px rgba(0, 0, 0, 0.45);
+}
+.home-cta-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.38) 46%,
+    rgba(255, 255, 255, 0.08) 54%,
+    transparent 74%
+  );
+  transform: translateX(-125%);
+  transition: transform 560ms cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+.home-cta-primary:hover::after {
+  transform: translateX(125%);
+}
+
+/* Stylish home secondary CTA (dark obsidian glass with hairline gold edge) */
+.home-cta-secondary {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, rgba(44, 32, 23, 0.88) 0%, rgba(22, 15, 11, 0.92) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 224, 130, 0.28),
+    0 5px 0 #0d0805,
+    0 14px 28px rgba(0, 0, 0, 0.48);
+}
+.home-cta-secondary:hover {
+  background: linear-gradient(180deg, rgba(58, 42, 30, 0.92) 0%, rgba(30, 21, 15, 0.94) 100%);
+}
+.home-cta-secondary:active {
+  transform: translateY(3px) scale(0.985);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 224, 130, 0.2),
+    0 2px 0 #0d0805,
+    0 8px 18px rgba(0, 0, 0, 0.44);
+}
+
+/* Metallic gold extruded hero wordmark */
+.hero-wordmark {
+  background: linear-gradient(180deg, #fff9d6 0%, #ffd854 44%, #f2a100 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 3px 0 #5b3102) drop-shadow(0 12px 26px rgba(10, 6, 3, 0.82));
 }
 
 /* Compact range sliders for cheese tuning */
@@ -65,17 +140,13 @@ input[type="range"].cheese-slider::-webkit-slider-thumb {
     opacity: 0;
     transform: translate3d(-44px, -32px, 0) scale(0.8) rotate(-8deg);
   }
-  22% {
+  65% {
     opacity: 1;
     transform: translate3d(4px, 3px, 0) scale(1.04) rotate(-2deg);
   }
-  84% {
+  100% {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1) rotate(-3deg);
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(-12px, -8px, 0) scale(0.96) rotate(-4deg);
   }
 }
 
@@ -84,17 +155,13 @@ input[type="range"].cheese-slider::-webkit-slider-thumb {
     opacity: 0;
     transform: translate3d(44px, 32px, 0) scale(0.8) rotate(8deg);
   }
-  22% {
+  65% {
     opacity: 1;
     transform: translate3d(-4px, -3px, 0) scale(1.04) rotate(2deg);
   }
-  84% {
+  100% {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1) rotate(3deg);
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(12px, 8px, 0) scale(0.96) rotate(4deg);
   }
 }
 
@@ -103,17 +170,13 @@ input[type="range"].cheese-slider::-webkit-slider-thumb {
     opacity: 0;
     transform: translate3d(-44px, 32px, 0) scale(0.8) rotate(-7deg);
   }
-  22% {
+  65% {
     opacity: 1;
     transform: translate3d(4px, -3px, 0) scale(1.04) rotate(-2deg);
   }
-  84% {
+  100% {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1) rotate(-2.5deg);
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(-12px, 8px, 0) scale(0.96) rotate(-3.5deg);
   }
 }
 
@@ -122,17 +185,13 @@ input[type="range"].cheese-slider::-webkit-slider-thumb {
     opacity: 0;
     transform: translate3d(44px, -32px, 0) scale(0.8) rotate(7deg);
   }
-  22% {
+  65% {
     opacity: 1;
     transform: translate3d(-4px, 3px, 0) scale(1.04) rotate(2deg);
   }
-  84% {
+  100% {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1) rotate(2.5deg);
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(12px, -8px, 0) scale(0.96) rotate(3.5deg);
   }
 }
 
@@ -141,17 +200,17 @@ input[type="range"].cheese-slider::-webkit-slider-thumb {
     opacity: 0;
     transform: scale(0.56) rotate(-3deg);
   }
-  24% {
+  26% {
     opacity: 1;
     transform: scale(1.08) rotate(0.5deg);
   }
-  82% {
+  52% {
     opacity: 1;
     transform: scale(1) rotate(0deg);
   }
   100% {
-    opacity: 0;
-    transform: scale(1.16) rotate(0deg);
+    opacity: 1;
+    transform: scale(1.04) rotate(0deg);
   }
 }
 
@@ -175,19 +234,19 @@ input[type="range"].cheese-slider::-webkit-slider-thumb {
 }
 
 .anim-cutin-tl {
-  animation: cutin-pop-tl 1020ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: cutin-pop-tl 380ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 .anim-cutin-br {
-  animation: cutin-pop-br 1020ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: cutin-pop-br 380ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 .anim-cutin-bl {
-  animation: cutin-pop-bl 1020ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: cutin-pop-bl 380ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 .anim-cutin-tr {
-  animation: cutin-pop-tr 1020ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: cutin-pop-tr 380ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 .anim-cutin-cheese {
-  animation: cutin-pop-cheese 1020ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: cutin-pop-cheese 960ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 .anim-countdown-num {
   animation: countdown-num-pop 960ms cubic-bezier(0.16, 1, 0.3, 1) forwards;

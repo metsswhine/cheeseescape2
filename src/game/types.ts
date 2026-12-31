@@ -28,7 +28,13 @@ export type StageId =
   | 'jungle'
   | 'oldhouse'
   | 'ofuro'
-  | 'closet';
+  | 'closet'
+  | 'toyroom'
+  | 'bookshelf'
+  | 'walkincloset'
+  | 'garden'
+  | 'aquarium'
+  | 'fireworks';
 
 export type ObstacleKind =
   | 'spoon'

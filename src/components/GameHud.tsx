@@ -244,12 +244,12 @@ export function GameHud({
             }}
           />
 
-          {/* Count 3: Top-Left (マックス / Player) & Bottom-Right (オリバー) */}
-          {hud.countdownValue === 3 && (
+          {/* Count 3..1: First 2 mice (マックス & オリバー) stay visible throughout the countdown */}
+          {hud.countdownValue <= 3 && (
             <>
               <div
-                key="cutin-3-tl"
-                className="anim-cutin-tl absolute top-24 left-3 sm:top-24 sm:left-8 md:left-14 w-36 h-36 sm:w-52 sm:h-52 md:w-64 md:h-64 rounded-3xl overflow-hidden border-[3px] border-[#ffd54a] shadow-[0_14px_38px_rgba(0,0,0,0.68)] bg-gradient-to-br from-[#2b384a] to-[#111824]"
+                key="cutin-tl"
+                className="anim-cutin-tl absolute top-24 left-3 sm:top-24 sm:left-8 md:left-14 z-0 w-36 h-36 sm:w-52 sm:h-52 md:w-64 md:h-64 rounded-3xl overflow-hidden border-[3px] border-[#ffd54a] shadow-[0_14px_38px_rgba(0,0,0,0.68)] bg-gradient-to-br from-[#2b384a] to-[#111824]"
               >
                 <img
                   src={mouseGrayImg}
@@ -266,8 +266,8 @@ export function GameHud({
               </div>
 
               <div
-                key="cutin-3-br"
-                className="anim-cutin-br absolute bottom-10 right-3 sm:bottom-12 sm:right-8 md:right-14 w-36 h-36 sm:w-52 sm:h-52 md:w-64 md:h-64 rounded-3xl overflow-hidden border-[3px] border-[#f3d8a8] shadow-[0_14px_38px_rgba(0,0,0,0.68)] bg-gradient-to-br from-[#59401f] to-[#24170a]"
+                key="cutin-br"
+                className="anim-cutin-br absolute bottom-10 right-3 sm:bottom-12 sm:right-8 md:right-14 z-0 w-36 h-36 sm:w-52 sm:h-52 md:w-64 md:h-64 rounded-3xl overflow-hidden border-[3px] border-[#f3d8a8] shadow-[0_14px_38px_rgba(0,0,0,0.68)] bg-gradient-to-br from-[#59401f] to-[#24170a]"
               >
                 <img
                   src={mouseCreamImg}
@@ -282,12 +282,12 @@ export function GameHud({
             </>
           )}
 
-          {/* Count 2: Bottom-Left (レオ) & Top-Right (ミリー) */}
-          {hud.countdownValue === 2 && (
+          {/* Count 2..1: Add remaining 2 mice (レオ & ミリー) so all 4 stay visible together */}
+          {hud.countdownValue <= 2 && (
             <>
               <div
-                key="cutin-2-bl"
-                className="anim-cutin-bl absolute bottom-10 left-3 sm:bottom-12 sm:left-8 md:left-14 w-36 h-36 sm:w-52 sm:h-52 md:w-64 md:h-64 rounded-3xl overflow-hidden border-[3px] border-[#e08a4c] shadow-[0_14px_38px_rgba(0,0,0,0.68)] bg-gradient-to-br from-[#5e2d18] to-[#241008]"
+                key="cutin-bl"
+                className="anim-cutin-bl absolute bottom-10 left-3 sm:bottom-12 sm:left-8 md:left-14 z-0 w-36 h-36 sm:w-52 sm:h-52 md:w-64 md:h-64 rounded-3xl overflow-hidden border-[3px] border-[#e08a4c] shadow-[0_14px_38px_rgba(0,0,0,0.68)] bg-gradient-to-br from-[#5e2d18] to-[#241008]"
               >
                 <img
                   src={mouseBrownImg}
@@ -301,8 +301,8 @@ export function GameHud({
               </div>
 
               <div
-                key="cutin-2-tr"
-                className="anim-cutin-tr absolute top-24 right-3 sm:top-24 sm:right-8 md:right-14 w-36 h-36 sm:w-52 sm:h-52 md:w-64 md:h-64 rounded-3xl overflow-hidden border-[3px] border-[#cbe0ff] shadow-[0_14px_38px_rgba(0,0,0,0.68)] bg-gradient-to-br from-[#233352] to-[#11192e]"
+                key="cutin-tr"
+                className="anim-cutin-tr absolute top-24 right-3 sm:top-24 sm:right-8 md:right-14 z-0 w-36 h-36 sm:w-52 sm:h-52 md:w-64 md:h-64 rounded-3xl overflow-hidden border-[3px] border-[#cbe0ff] shadow-[0_14px_38px_rgba(0,0,0,0.68)] bg-gradient-to-br from-[#233352] to-[#11192e]"
               >
                 <img
                   src={mouseWhiteImg}
@@ -317,9 +317,9 @@ export function GameHud({
             </>
           )}
 
-          {/* Count 1: Dramatic Golden Cheese Close-Up centered right behind the "1"! */}
+          {/* Count 1: Dramatic Golden Cheese Close-Up layered ON TOP of all 4 mice */}
           {hud.countdownValue === 1 && (
-            <div className="absolute inset-0 flex items-center justify-center">
+            <div className="absolute inset-0 z-10 flex items-center justify-center">
               <div
                 key="cutin-1-cheese"
                 className="anim-cutin-cheese relative w-60 h-60 sm:w-80 sm:h-80 md:w-96 md:h-96 rounded-[2rem] overflow-hidden border-4 border-[#ffd54a] shadow-[0_0_64px_rgba(255,204,51,0.62),0_18px_46px_rgba(0,0,0,0.75)] bg-gradient-to-br from-[#523007] to-[#1f1204]"
@@ -336,7 +336,7 @@ export function GameHud({
           )}
 
           {/* Preserved Center Countdown Numeral floating cleanly on top */}
-          <div className="absolute inset-0 flex items-center justify-center">
+          <div className="absolute inset-0 z-20 flex items-center justify-center">
             <div
               key={`cd-num-${hud.countdownValue}`}
               className="anim-countdown-num font-display text-8xl sm:text-9xl font-bold text-[#ffd043] drop-shadow-[0_6px_18px_rgba(30,18,8,0.92)]"

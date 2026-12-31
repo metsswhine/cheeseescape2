@@ -1,5 +1,7 @@
 import type { HouseSlot } from './progress';
 
+export type HouseCategory = 'floor' | 'wall' | 'furniture' | 'decoration' | 'lighting';
+
 export interface HouseUpgradeTier {
   level: 0 | 1 | 2 | 3;
   nameJa: string;
@@ -10,89 +12,298 @@ export interface HouseUpgradeTier {
 
 export interface HouseSlotDef {
   slot: HouseSlot;
+  category: HouseCategory;
   labelJa: string;
   shortJa: string;
   tiers: readonly [HouseUpgradeTier, HouseUpgradeTier, HouseUpgradeTier, HouseUpgradeTier];
 }
 
+export interface HouseItemDef {
+  id: string;
+  category: 'furniture' | 'decoration';
+  nameJa: string;
+  descJa: string;
+  cost: number;
+  swatchHex: string;
+  /** Which mouse behavior it unlocks in the 3D room */
+  behaviorHintJa: string;
+  /** Approximate anchor in room local XZ (width -5.2..5.2, depth -4.0..4.0) */
+  spotX: number;
+  spotZ: number;
+  radius: number;
+}
+
+export interface HouseCategoryTab {
+  id: HouseCategory;
+  labelEn: string;
+  labelJa: string;
+}
+
+export const HOUSE_CATEGORIES: readonly HouseCategoryTab[] = [
+  { id: 'floor', labelEn: 'FLOOR', labelJa: '床' },
+  { id: 'wall', labelEn: 'WALL', labelJa: '壁' },
+  { id: 'furniture', labelEn: 'FURNITURE', labelJa: '家具' },
+  { id: 'decoration', labelEn: 'DECORATION', labelJa: '装飾' },
+  { id: 'lighting', labelEn: 'LIGHTING', labelJa: '照明' },
+];
+
 export const HOUSE_MAX_LEVEL = 3;
 
-export const HOUSE_UPGRADES: readonly HouseSlotDef[] = [
+/**
+ * Progressive room shell upgrades (FLOOR, WALL, LIGHTING).
+ * Total cost: Floor 15 + Wall 15 + Lighting 4 = 34 stars.
+ */
+export const HOUSE_TIER_SLOTS: readonly HouseSlotDef[] = [
   {
     slot: 'floor',
+    category: 'floor',
     labelJa: '床',
     shortJa: '床',
     tiers: [
-      { level: 0, nameJa: 'むき出しの板張り', descJa: 'すきま風のある古い木床。', cost: 0, swatchHex: '#6b4c34' },
-      { level: 1, nameJa: 'あったかコルク床', descJa: '足音がやさしく響くコルク張り。', cost: 1, swatchHex: '#b98856' },
-      { level: 2, nameJa: '磨きオーク材', descJa: 'ツヤのある美しい寄木フローリング。', cost: 3, swatchHex: '#c89252' },
-      { level: 3, nameJa: '大理石と金枠タイル', descJa: '光沢あるチェッカー大理石の贅沢床。', cost: 5, swatchHex: '#ebe2d0' },
+      { level: 0, nameJa: 'ボロボロの古い木床', descJa: '剥がれ・傷・シミが残る古い板張り。', cost: 0, swatchHex: '#59402e' },
+      { level: 1, nameJa: '修復された木床', descJa: '穴と破損を直し、埃もきれいに掃除済み。', cost: 3, swatchHex: '#8d6644' },
+      { level: 2, nameJa: '新しい木製フローリング', descJa: '明るい木目が並ぶ気持ちいい新フローリング。', cost: 5, swatchHex: '#bf8b54' },
+      { level: 3, nameJa: '高級木製フローリング', descJa: '自然な木目と艶が輝く特注オーク寄木床。', cost: 7, swatchHex: '#d5a162' },
     ],
   },
   {
     slot: 'wall',
-    labelJa: '壁・壁紙',
+    category: 'wall',
+    labelJa: '壁',
     shortJa: '壁',
     tiers: [
-      { level: 0, nameJa: 'しっくいの古い壁', descJa: 'ひび割れのある素朴な壁面。', cost: 0, swatchHex: '#59483b' },
-      { level: 1, nameJa: 'クリーム縦縞の壁紙', descJa: '部屋が明るく見えるしま模様。', cost: 1, swatchHex: '#d9c5a0' },
-      { level: 2, nameJa: '木目腰壁＆ペイント', descJa: 'あたたかい腰壁つきの上質仕上げ。', cost: 3, swatchHex: '#9a734b' },
-      { level: 3, nameJa: 'チーズ紋様ロイヤル壁', descJa: '黄金の模様が映える特別な壁紙。', cost: 4, swatchHex: '#8d2b24' },
-    ],
-  },
-  {
-    slot: 'bed',
-    labelJa: 'ベッド',
-    shortJa: '寝床',
-    tiers: [
-      { level: 0, nameJa: 'わらと布切れの寝床', descJa: 'とりあえず眠れる小さな巣。', cost: 0, swatchHex: '#a58a57' },
-      { level: 1, nameJa: 'マッチ箱の木製ベッド', descJa: 'ネズミにぴったりの丈夫な箱ベッド。', cost: 2, swatchHex: '#c97b55' },
-      { level: 2, nameJa: 'ふかふかボタン布団', descJa: '青いキルトと丸枕の快適ベッド。', cost: 3, swatchHex: '#4f7ea8' },
-      { level: 3, nameJa: '天蓋つきチーズ王様寝台', descJa: 'ベルベットカーテン付きの最高級寝床。', cost: 5, swatchHex: '#b92e36' },
-    ],
-  },
-  {
-    slot: 'rug',
-    labelJa: 'ラグ・絨毯',
-    shortJa: '敷物',
-    tiers: [
-      { level: 0, nameJa: 'なし', descJa: '床がそのまま見えている状態。', cost: 0, swatchHex: '#4b3b2f' },
-      { level: 1, nameJa: 'パッチワーク丸ラグ', descJa: '端切れを縫った手づくりの円形ラグ。', cost: 1, swatchHex: '#d1784e' },
-      { level: 2, nameJa: 'ふんわり北欧ボーダー', descJa: 'やわらかなフリンジ付きの織り絨毯。', cost: 2, swatchHex: '#567c72' },
-      { level: 3, nameJa: '深紅のロイヤル絨毯', descJa: '金色の縁取りが輝く豪華カーペット。', cost: 4, swatchHex: '#9e1f2c' },
-    ],
-  },
-  {
-    slot: 'pantry',
-    labelJa: 'チーズ棚',
-    shortJa: '棚',
-    tiers: [
-      { level: 0, nameJa: 'どんぐりと空き缶', descJa: '拾った小物を並べた簡易コーナー。', cost: 0, swatchHex: '#7d7f84' },
-      { level: 1, nameJa: '木製ミニチーズラック', descJa: '集めたチーズを置ける小さな棚。', cost: 2, swatchHex: '#b07b47' },
-      { level: 2, nameJa: 'ティーセットとチーズ台', descJa: 'お皿とカップが揃ったくつろぎ棚。', cost: 3, swatchHex: '#f0dfbe' },
-      { level: 3, nameJa: '黄金チーズの飾り棚', descJa: 'ガラスドーム入りの特選チーズ棚。', cost: 5, swatchHex: '#f5b301' },
+      { level: 0, nameJa: '剥がれた古い壁紙', descJa: '破れやシミ、ひび割れのある古い壁。', cost: 0, swatchHex: '#5d4f43' },
+      { level: 1, nameJa: '修復された壁', descJa: '破れと汚れを直して清潔な質感に。', cost: 3, swatchHex: '#b9a68f' },
+      { level: 2, nameJa: '新しい壁紙', descJa: 'やさしいクリーム縦縞の明るい壁紙。', cost: 5, swatchHex: '#e6d4b3' },
+      { level: 3, nameJa: '高級パネル＆ロイヤル壁', descJa: '木製腰壁と金縁モールディングの上質仕上げ。', cost: 7, swatchHex: '#8e3b36' },
     ],
   },
   {
     slot: 'lighting',
-    labelJa: '照明・灯り',
+    category: 'lighting',
+    labelJa: '照明',
     shortJa: '照明',
     tiers: [
-      { level: 0, nameJa: '小さなろうそく', descJa: 'ボトルのふたに立てた素朴な灯り。', cost: 0, swatchHex: '#e3963e' },
-      { level: 1, nameJa: '王冠ランプシェード', descJa: '手もとをやさしく照らす卓上灯。', cost: 1, swatchHex: '#f3d078' },
-      { level: 2, nameJa: 'フェアリーライト飾り', descJa: '天井をぐるりと彩るあたたかな連灯。', cost: 2, swatchHex: '#ffdf85' },
-      { level: 3, nameJa: 'ミニシャンデリア', descJa: '部屋全体を華やかに包む光の結晶。', cost: 4, swatchHex: '#fff0ad' },
+      { level: 0, nameJa: '薄暗い小さな灯り', descJa: '古いろうそくがぼんやり照らす寂しい明かり。', cost: 0, swatchHex: '#a36f38' },
+      { level: 1, nameJa: 'あたたかい室内灯', descJa: '部屋全体がやわらかな電球色に包まれる。', cost: 1, swatchHex: '#f0c46c' },
+      { level: 2, nameJa: '間接照明＆フェアリーライト', descJa: '天井を彩る連灯と壁からの優しい間接光。', cost: 1, swatchHex: '#ffe08a' },
+      { level: 3, nameJa: '豪華シャンデリア＆陽光', descJa: '結晶シャンデリアと窓の光が満ちる憧れの空間。', cost: 2, swatchHex: '#fff3b8' },
     ],
   },
 ];
 
-export const TOTAL_UPGRADE_COST = HOUSE_UPGRADES.reduce(
+/**
+ * Individual unlockable FURNITURE & DECORATION items (data-driven prices).
+ * Furniture subtotal: 3+4+3+2+3+2+5+3 = 25 stars
+ * Decoration subtotal: 2+2+2+3+2+2 = 13 stars
+ * Grand total across all 72 stars: 15 (Floor) + 15 (Wall) + 25 (Furniture) + 13 (Decoration) + 4 (Lighting) = 72!
+ */
+export const HOUSE_ITEMS: readonly HouseItemDef[] = [
+  // === FURNITURE (25 stars) ===
+  {
+    id: 'bed',
+    category: 'furniture',
+    nameJa: 'ネズミ用ベッド',
+    descJa: 'ふかふかのキルト布団と丸枕の可愛いベッド。',
+    cost: 3,
+    swatchHex: '#527ca6',
+    behaviorHintJa: 'ネズミがベッドでぐっすり眠ります',
+    spotX: 3.1,
+    spotZ: -1.8,
+    radius: 1.5,
+  },
+  {
+    id: 'sofa',
+    category: 'furniture',
+    nameJa: 'ソファ',
+    descJa: 'クッション付きのやわらかいミニチュアソファ。',
+    cost: 4,
+    swatchHex: '#c85a53',
+    behaviorHintJa: 'ネズミがソファでくつろぎます',
+    spotX: -0.2,
+    spotZ: -2.4,
+    radius: 1.35,
+  },
+  {
+    id: 'table',
+    category: 'furniture',
+    nameJa: 'テーブル',
+    descJa: 'チーズと花瓶が似合う丸い木製テーブル。',
+    cost: 3,
+    swatchHex: '#b57b45',
+    behaviorHintJa: 'ネズミがテーブルの周りに集まります',
+    spotX: -0.1,
+    spotZ: 0.4,
+    radius: 1.05,
+  },
+  {
+    id: 'chair',
+    category: 'furniture',
+    nameJa: '椅子',
+    descJa: 'テーブルとおそろいの可愛いミニチュアチェア。',
+    cost: 2,
+    swatchHex: '#9c6334',
+    behaviorHintJa: 'おやつタイムがもっと楽しくなります',
+    spotX: -1.35,
+    spotZ: 0.55,
+    radius: 0.55,
+  },
+  {
+    id: 'bookshelf',
+    category: 'furniture',
+    nameJa: '本棚',
+    descJa: 'カラフルな小さな本がずらりと並ぶ木製本棚。',
+    cost: 3,
+    swatchHex: '#7e5232',
+    behaviorHintJa: 'ネズミが本棚の前でキョロキョロ探検します',
+    spotX: -3.9,
+    spotZ: -2.35,
+    radius: 1.1,
+  },
+  {
+    id: 'storage',
+    category: 'furniture',
+    nameJa: '収納棚',
+    descJa: 'おもちゃやチーズをしまえる整理棚。',
+    cost: 2,
+    swatchHex: '#8d7355',
+    behaviorHintJa: '散らかった木箱がすっきり片付きます',
+    spotX: 3.9,
+    spotZ: 1.2,
+    radius: 0.9,
+  },
+  {
+    id: 'kitchen',
+    category: 'furniture',
+    nameJa: '小さなキッチン',
+    descJa: 'シンクとコンロが揃ったネズミ専用の調理台。',
+    cost: 5,
+    swatchHex: '#e6d8c3',
+    behaviorHintJa: 'ネズミがごはんを食べに集まります',
+    spotX: -3.9,
+    spotZ: 0.8,
+    radius: 1.15,
+  },
+  {
+    id: 'cupboard',
+    category: 'furniture',
+    nameJa: '食器棚',
+    descJa: 'ティーセットとお皿を飾れるガラス扉の棚。',
+    cost: 3,
+    swatchHex: '#6c8778',
+    behaviorHintJa: '部屋が一気に温かいカフェ風に',
+    spotX: -2.3,
+    spotZ: -2.9,
+    radius: 0.9,
+  },
+
+  // === DECORATION (13 stars) ===
+  {
+    id: 'clock',
+    category: 'decoration',
+    nameJa: '壁掛け時計',
+    descJa: '振り子つきのレトロで可愛い壁掛け時計。',
+    cost: 2,
+    swatchHex: '#d4a23b',
+    behaviorHintJa: '奥の壁で針がチクタク動きます',
+    spotX: 1.5,
+    spotZ: -3.85,
+    radius: 0.3,
+  },
+  {
+    id: 'plant',
+    category: 'decoration',
+    nameJa: '観葉植物',
+    descJa: '元気な緑が部屋を明るくする鉢植え。',
+    cost: 2,
+    swatchHex: '#4b9c54',
+    behaviorHintJa: '部屋の空気がすっきり爽やかに',
+    spotX: 4.1,
+    spotZ: -0.2,
+    radius: 0.65,
+  },
+  {
+    id: 'lamp',
+    category: 'decoration',
+    nameJa: '卓上ランプ',
+    descJa: 'テーブルやベッド脇を照らす優しいシェード灯。',
+    cost: 2,
+    swatchHex: '#f5d27a',
+    behaviorHintJa: '温かな光の輪が足元に広がります',
+    spotX: 1.75,
+    spotZ: -2.75,
+    radius: 0.45,
+  },
+  {
+    id: 'curtain',
+    category: 'decoration',
+    nameJa: '窓のカーテン',
+    descJa: 'タッセル付きのふわりとしたレース＆布カーテン。',
+    cost: 3,
+    swatchHex: '#d9786c',
+    behaviorHintJa: '窓辺が柔らかくおしゃれな装いに',
+    spotX: -0.2,
+    spotZ: -3.85,
+    radius: 0.25,
+  },
+  {
+    id: 'frame',
+    category: 'decoration',
+    nameJa: '額縁',
+    descJa: '黄金チーズの名画が入った金縁のフレーム。',
+    cost: 2,
+    swatchHex: '#c99b2e',
+    behaviorHintJa: '壁を上品に彩るアートフレーム',
+    spotX: -3.4,
+    spotZ: -3.85,
+    radius: 0.2,
+  },
+  {
+    id: 'toy',
+    category: 'decoration',
+    nameJa: 'おもちゃ',
+    descJa: '積み木とコロコロボールで遊べるおもちゃコーナー。',
+    cost: 2,
+    swatchHex: '#e85d75',
+    behaviorHintJa: 'ネズミがボールや積み木のそばで遊びます',
+    spotX: 1.85,
+    spotZ: 1.9,
+    radius: 0.85,
+  },
+];
+
+// Kept for backwards compatibility with any legacy import
+export const HOUSE_UPGRADES = HOUSE_TIER_SLOTS;
+
+export const TOTAL_TIER_UPGRADE_COST = HOUSE_TIER_SLOTS.reduce(
   (sum, def) => sum + def.tiers[1].cost + def.tiers[2].cost + def.tiers[3].cost,
   0,
-); // 51
+); // 34
 
-export function getHouseLevelSum(levels: Record<HouseSlot, number>): number {
-  return HOUSE_UPGRADES.reduce((sum, def) => sum + (levels[def.slot] ?? 0), 0);
+export const TOTAL_ITEM_UPGRADE_COST = HOUSE_ITEMS.reduce((sum, it) => sum + it.cost, 0); // 38
+
+export const TOTAL_UPGRADE_COST = TOTAL_TIER_UPGRADE_COST + TOTAL_ITEM_UPGRADE_COST; // 72
+
+export const HOUSE_MAX_COMPLETION_COUNT = HOUSE_TIER_SLOTS.length * HOUSE_MAX_LEVEL + HOUSE_ITEMS.length; // 9 + 14 = 23
+
+export function getHouseCompletionCount(
+  levels: Record<HouseSlot, number>,
+  ownedItems?: Record<string, boolean>,
+): number {
+  let count = 0;
+  for (const def of HOUSE_TIER_SLOTS) {
+    count += Math.min(HOUSE_MAX_LEVEL, levels[def.slot] ?? 0);
+  }
+  if (ownedItems) {
+    for (const item of HOUSE_ITEMS) {
+      if (ownedItems[item.id]) count += 1;
+    }
+  }
+  return count;
 }
 
-export const HOUSE_MAX_LEVEL_SUM = HOUSE_UPGRADES.length * HOUSE_MAX_LEVEL; // 18
+export function getHouseLevelSum(levels: Record<HouseSlot, number>): number {
+  return HOUSE_TIER_SLOTS.reduce((sum, def) => sum + (levels[def.slot] ?? 0), 0);
+}
+
+export const HOUSE_MAX_LEVEL_SUM = HOUSE_TIER_SLOTS.length * HOUSE_MAX_LEVEL;

@@ -103,66 +103,103 @@ export function buildKitchenCourse(
                                   ? 'ofuro_course_root'
                                   : stageId === 'closet'
                                     ? 'closet_course_root'
-                                    : 'kitchen_course_root';
+                                    : stageId === 'toyroom'
+                                      ? 'toyroom_course_root'
+                                      : stageId === 'bookshelf'
+                                        ? 'bookshelf_course_root'
+                                        : stageId === 'walkincloset'
+                                          ? 'walkincloset_course_root'
+                                          : stageId === 'garden'
+                                            ? 'garden_course_root'
+                                            : stageId === 'aquarium'
+                                              ? 'aquarium_course_root'
+                                              : stageId === 'fireworks'
+                                                ? 'fireworks_course_root'
+                                                : 'kitchen_course_root';
   const obstacles: CourseObstacle[] = [];
 
+  const finalize = (built: BuiltCourse): BuiltCourse => {
+    if (stageId !== 'kitchen') {
+      applyStageEdgeObstacles(built, textures);
+    }
+    return built;
+  };
+
   if (stageId === 'classic') {
-    return buildProceduralKitchen(group, obstacles, textures);
+    return finalize(buildProceduralKitchen(group, obstacles, textures));
   }
   if (stageId === 'attic') {
-    return buildProceduralAttic(group, obstacles, textures);
+    return finalize(buildProceduralAttic(group, obstacles, textures));
   }
   if (stageId === 'kids') {
-    return buildProceduralKids(group, obstacles, textures);
+    return finalize(buildProceduralKids(group, obstacles, textures));
   }
   if (stageId === 'storage') {
-    return buildProceduralStorage(group, obstacles, textures);
+    return finalize(buildProceduralStorage(group, obstacles, textures));
   }
   if (stageId === 'matsuri') {
-    return buildProceduralMatsuri(group, obstacles, textures);
+    return finalize(buildProceduralMatsuri(group, obstacles, textures));
   }
   if (stageId === 'bathroom') {
-    return buildProceduralBathroom(group, obstacles, textures);
+    return finalize(buildProceduralBathroom(group, obstacles, textures));
   }
   if (stageId === 'graveyard') {
-    return buildProceduralGraveyard(group, obstacles, textures);
+    return finalize(buildProceduralGraveyard(group, obstacles, textures));
   }
   if (stageId === 'supermarket') {
-    return buildProceduralSupermarket(group, obstacles, textures);
+    return finalize(buildProceduralSupermarket(group, obstacles, textures));
   }
   if (stageId === 'amusement') {
-    return buildProceduralAmusement(group, obstacles, textures);
+    return finalize(buildProceduralAmusement(group, obstacles, textures));
   }
   if (stageId === 'f1') {
-    return buildProceduralF1(group, obstacles, textures);
+    return finalize(buildProceduralF1(group, obstacles, textures));
   }
   if (stageId === 'ice') {
-    return buildProceduralIce(group, obstacles, textures);
+    return finalize(buildProceduralIce(group, obstacles, textures));
   }
   if (stageId === 'jungle') {
-    return buildProceduralJungle(group, obstacles, textures);
+    return finalize(buildProceduralJungle(group, obstacles, textures));
   }
   if (stageId === 'oldhouse') {
-    return buildProceduralOldHouse(group, obstacles, textures);
+    return finalize(buildProceduralOldHouse(group, obstacles, textures));
   }
   if (stageId === 'ofuro') {
-    return buildProceduralOfuro(group, obstacles, textures);
+    return finalize(buildProceduralOfuro(group, obstacles, textures));
   }
   if (stageId === 'closet') {
-    return buildProceduralCloset(group, obstacles, textures);
+    return finalize(buildProceduralCloset(group, obstacles, textures));
+  }
+  if (stageId === 'toyroom') {
+    return finalize(buildProceduralToyRoom(group, obstacles, textures));
+  }
+  if (stageId === 'bookshelf') {
+    return finalize(buildProceduralBookshelf(group, obstacles, textures));
+  }
+  if (stageId === 'walkincloset') {
+    return finalize(buildProceduralWalkInCloset(group, obstacles, textures));
+  }
+  if (stageId === 'garden') {
+    return finalize(buildProceduralGarden(group, obstacles, textures));
+  }
+  if (stageId === 'aquarium') {
+    return finalize(buildProceduralAquarium(group, obstacles, textures));
+  }
+  if (stageId === 'fireworks') {
+    return finalize(buildProceduralFireworks(group, obstacles, textures));
   }
 
   if (courseGLTF) {
     if (stageId === 'living') {
-      return buildLivingRoomFromGLB(group, courseGLTF, obstacles, textures);
+      return finalize(buildLivingRoomFromGLB(group, courseGLTF, obstacles, textures));
     }
     if (stageId === 'kitchen2') {
-      return buildDetailedKitchenFromGLB(group, courseGLTF, obstacles, textures);
+      return finalize(buildDetailedKitchenFromGLB(group, courseGLTF, obstacles, textures));
     }
     return buildFromGLB(group, courseGLTF, obstacles, textures);
   }
 
-  return buildProceduralKitchen(group, obstacles, textures);
+  return finalize(buildProceduralKitchen(group, obstacles, textures));
 }
 
 /** Crisp procedural glowing chevron texture: golden forward (boost) or crimson reverse (slow trap!) */
@@ -12825,6 +12862,3172 @@ function buildProceduralCloset(
       (dustParticles.material as THREE.Material).dispose();
       boostTex.dispose();
       boostTexReturn.dispose();
+      for (const d of disposables) d.dispose();
+    },
+  };
+}
+
+/**
+ * Adds stage-themed solid edge-lane obstacles along both flanks of every stage
+ * EXCEPT Stage 1 ('kitchen') so players cannot bypass gimmicks by hugging empty edges.
+ */
+function applyStageEdgeObstacles(built: BuiltCourse, textures: ProceduralTextureSet): void {
+  const { stageId, group, obstacles, courseLength, wallHalfWidth, getCenterX, isUsingGLB } = built;
+  const edgeDisposables: { dispose: () => void }[] = [];
+  const trackG = <T extends THREE.BufferGeometry>(g: T): T => {
+    edgeDisposables.push(g);
+    return g;
+  };
+  const trackM = <T extends THREE.Material>(m: T): T => {
+    edgeDisposables.push(m);
+    return m;
+  };
+
+  type EdgeStyle = 'block' | 'book' | 'box' | 'cyl' | 'cone' | 'lantern' | 'pillar' | 'tire' | 'rock';
+  interface EdgeTheme {
+    style: EdgeStyle;
+    colors: number[];
+    capColor: number;
+    roughness: number;
+    metalness: number;
+    label: string;
+  }
+
+  const THEMES: Record<Exclude<StageId, 'kitchen'>, EdgeTheme> = {
+    living: { style: 'box', colors: [0x8f6b4a, 0xc9b196, 0x5f7a68], capColor: 0xf4ece0, roughness: 0.72, metalness: 0.05, label: 'クッションの端！' },
+    classic: { style: 'cyl', colors: [0xd96b52, 0xe8b044, 0x5d8aa8], capColor: 0xf7f2e8, roughness: 0.35, metalness: 0.15, label: '調味料ビン！' },
+    kitchen2: { style: 'cyl', colors: [0xcf5d46, 0xdeb04a, 0x53839c], capColor: 0xe6e8eb, roughness: 0.3, metalness: 0.25, label: '巨大キャニスター！' },
+    attic: { style: 'box', colors: [0x6b4b32, 0x513825, 0x7d654e], capColor: 0x3b2a1c, roughness: 0.88, metalness: 0.05, label: '古い木箱！' },
+    kids: { style: 'block', colors: [0xe65b5b, 0x4b9ce2, 0xf2c94c, 0x5ec97e], capColor: 0xfff3d4, roughness: 0.55, metalness: 0.04, label: 'つみき！' },
+    storage: { style: 'cyl', colors: [0x6d7782, 0xc9623c, 0x4c687a], capColor: 0x32383e, roughness: 0.45, metalness: 0.55, label: '工具缶！' },
+    matsuri: { style: 'lantern', colors: [0xe03e2f, 0xffb347, 0xfff1d0], capColor: 0x261d19, roughness: 0.5, metalness: 0.08, label: '提灯の柱！' },
+    bathroom: { style: 'cyl', colors: [0x6fd0d6, 0xf5f9fa, 0xf4a8c4], capColor: 0xffffff, roughness: 0.22, metalness: 0.1, label: 'シャンプーボトル！' },
+    graveyard: { style: 'pillar', colors: [0x6d7380, 0x575c69, 0x848b99], capColor: 0xb7bdc9, roughness: 0.92, metalness: 0.04, label: '古い墓石！' },
+    supermarket: { style: 'box', colors: [0xe05143, 0x3b7bc4, 0xf0be43, 0x4ca674], capColor: 0xfff7e6, roughness: 0.58, metalness: 0.05, label: '商品の箱！' },
+    amusement: { style: 'cone', colors: [0xe8487a, 0x52c4ff, 0xffd24a], capColor: 0xffffff, roughness: 0.4, metalness: 0.12, label: 'カラーポール！' },
+    f1: { style: 'tire', colors: [0x262930, 0x32363f, 0xc93030], capColor: 0xe6e8eb, roughness: 0.9, metalness: 0.08, label: 'タイヤバリア！' },
+    ice: { style: 'cone', colors: [0x9be2ff, 0xd8f5ff, 0x6ec3f0], capColor: 0xffffff, roughness: 0.18, metalness: 0.15, label: '氷柱！' },
+    jungle: { style: 'rock', colors: [0x5d6e4c, 0x73634a, 0x44663b], capColor: 0x85a858, roughness: 0.92, metalness: 0.02, label: 'コケむした岩！' },
+    oldhouse: { style: 'pillar', colors: [0x5a3e2c, 0x4a3325, 0x7a5c44], capColor: 0xffd999, roughness: 0.85, metalness: 0.06, label: '古い柱！' },
+    ofuro: { style: 'cyl', colors: [0xd9b382, 0xe8d0a8, 0xc49a6c], capColor: 0x8a643d, roughness: 0.68, metalness: 0.05, label: 'ヒノキの桶！' },
+    closet: { style: 'box', colors: [0xcf6a5e, 0x4d73a3, 0xddb052, 0x6d9c7a], capColor: 0xf4ece0, roughness: 0.72, metalness: 0.05, label: 'シューズボックス！' },
+    toyroom: { style: 'block', colors: [0xf25555, 0x3d99f5, 0xffcc33, 0x45c97a, 0xa86cf2], capColor: 0xfff5dc, roughness: 0.48, metalness: 0.06, label: '巨大ブロック！' },
+    bookshelf: { style: 'book', colors: [0x8c2f39, 0x264653, 0x3d5a80, 0x6b4f3a, 0x2f6b55], capColor: 0xf0e4c8, roughness: 0.78, metalness: 0.05, label: '積み上がった本！' },
+    walkincloset: { style: 'box', colors: [0x3b2f2c, 0xb89b72, 0x8c5c5c, 0xd8cec2], capColor: 0xf6efe4, roughness: 0.62, metalness: 0.14, label: 'ブランドボックス！' },
+    garden: { style: 'cyl', colors: [0xc46741, 0xb55936, 0xd47b52, 0x6f9452], capColor: 0x4b7d3b, roughness: 0.78, metalness: 0.04, label: '植木鉢！' },
+    aquarium: { style: 'pillar', colors: [0x249ec4, 0x3ec2bd, 0xe87d99, 0xff9f68], capColor: 0xbaf6ff, roughness: 0.25, metalness: 0.12, label: 'サンゴ柱！' },
+    fireworks: { style: 'lantern', colors: [0xff4d6d, 0xffb703, 0x38bdf8, 0xc084fc], capColor: 0x261d2e, roughness: 0.42, metalness: 0.1, label: '花火の提灯！' },
+  };
+
+  const theme = THEMES[stageId as Exclude<StageId, 'kitchen'>];
+  if (!theme) return;
+
+  const scale = isUsingGLB ? Math.min(0.62, Math.max(0.46, wallHalfWidth / 5.5)) : 1.0;
+  const edgeMats = theme.colors.map((c) =>
+    trackM(
+      new THREE.MeshStandardMaterial({
+        color: c,
+        map: theme.style === 'book' || theme.style === 'box' ? textures.pbr.bundles.paper.map : undefined,
+        roughness: theme.roughness,
+        metalness: theme.metalness,
+      }),
+    ),
+  );
+  const capMat = trackM(
+    new THREE.MeshStandardMaterial({
+      color: theme.capColor,
+      roughness: Math.max(0.25, theme.roughness - 0.1),
+      metalness: theme.style === 'lantern' ? 0.05 : theme.metalness,
+      emissive: theme.style === 'lantern' ? 0xffa838 : 0x000000,
+      emissiveIntensity: theme.style === 'lantern' ? 0.35 : 0,
+    }),
+  );
+
+  // Shared geometries for minimal draw overhead
+  const blockGeo = trackG(new THREE.BoxGeometry(1.55 * scale, 1.95 * scale, 1.95 * scale));
+  const blockStudGeo = trackG(new THREE.CylinderGeometry(0.28 * scale, 0.28 * scale, 0.24 * scale, 10));
+  const bookGeo = trackG(new THREE.BoxGeometry(1.62 * scale, 0.72 * scale, 2.25 * scale));
+  const bookPageGeo = trackG(new THREE.BoxGeometry(1.48 * scale, 0.56 * scale, 2.12 * scale));
+  const boxGeo = trackG(new THREE.BoxGeometry(1.58 * scale, 1.85 * scale, 2.0 * scale));
+  const boxLidGeo = trackG(new THREE.BoxGeometry(1.7 * scale, 0.32 * scale, 2.12 * scale));
+  const cylGeo = trackG(new THREE.CylinderGeometry(0.76 * scale, 0.82 * scale, 2.25 * scale, 12));
+  const cylCapGeo = trackG(new THREE.CylinderGeometry(0.62 * scale, 0.66 * scale, 0.42 * scale, 12));
+  const coneGeo = trackG(new THREE.ConeGeometry(0.78 * scale, 2.55 * scale, 10));
+  const tireGeo = trackG(new THREE.TorusGeometry(0.62 * scale, 0.28 * scale, 8, 14));
+  const rockGeo = trackG(new THREE.DodecahedronGeometry(0.95 * scale, 0));
+  const lanternBodyGeo = trackG(new THREE.CylinderGeometry(0.68 * scale, 0.68 * scale, 1.55 * scale, 12));
+  const lanternCapGeo = trackG(new THREE.CylinderGeometry(0.46 * scale, 0.52 * scale, 0.28 * scale, 10));
+  const pillarGeo = trackG(new THREE.BoxGeometry(1.38 * scale, 2.65 * scale, 1.38 * scale));
+  const pillarCapGeo = trackG(new THREE.BoxGeometry(1.58 * scale, 0.3 * scale, 1.58 * scale));
+
+  const halfW = 0.8 * scale;
+  const halfH = 1.15 * scale;
+  const halfD = 1.0 * scale;
+  const stepZ = isUsingGLB ? Math.max(8, courseLength / 18) : 28;
+  const startZ = isUsingGLB ? -Math.max(8, courseLength * 0.08) : -24;
+  const endZ = -(courseLength - (isUsingGLB ? Math.max(10, courseLength * 0.08) : 28));
+
+  let placed = 0;
+  for (let z = startZ; z > endZ; z -= stepZ) {
+    const sideOrder: readonly (-1 | 1)[] = placed % 2 === 0 ? [-1, 1] : [1, -1];
+    const bothSides = placed % 3 === 0;
+    const sides = bothSides ? sideOrder : [sideOrder[0]];
+
+    for (const side of sides) {
+      const zOff = bothSides && side === 1 ? -stepZ * 0.28 : 0;
+      const pz = z + zOff;
+      if (pz <= endZ) continue;
+      const pCx = getCenterX(pz);
+      const px = pCx + side * Math.max(1.2, wallHalfWidth - halfW * 0.8 - 0.08);
+
+      // Avoid overlapping an existing obstacle right at this edge spot (e.g., side fans or solid cups)
+      const crowded = obstacles.some(
+        (o) =>
+          Math.abs(o.baseZ - pz) < 3.4 * scale &&
+          (o.kind === 'fan' || o.kind === 'cheeseRiver' || Math.abs(o.baseX - px) < 1.9 * scale),
+      );
+      if (crowded) continue;
+
+      const mat = edgeMats[(placed + (side === 1 ? 1 : 0)) % edgeMats.length];
+      const holder = new THREE.Group();
+      holder.position.set(px, 0, pz);
+
+      switch (theme.style) {
+        case 'block': {
+          const base = new THREE.Mesh(blockGeo, mat);
+          base.position.y = 0.98 * scale;
+          base.castShadow = !isUsingGLB;
+          holder.add(base);
+          for (const sx of [-0.36, 0.36]) {
+            for (const sz of [-0.46, 0.46]) {
+              const stud = new THREE.Mesh(blockStudGeo, mat);
+              stud.position.set(sx * scale, 2.04 * scale, sz * scale);
+              holder.add(stud);
+            }
+          }
+          break;
+        }
+        case 'book': {
+          for (let b = 0; b < 3; b++) {
+            const bm = edgeMats[(placed + b) % edgeMats.length];
+            const book = new THREE.Mesh(bookGeo, bm);
+            book.position.set(0, (0.36 + b * 0.72) * scale, 0);
+            book.rotation.y = (b - 1) * 0.14;
+            book.castShadow = !isUsingGLB;
+            const pages = new THREE.Mesh(bookPageGeo, capMat);
+            pages.position.set(-side * 0.1 * scale, (0.36 + b * 0.72) * scale, 0);
+            pages.rotation.y = book.rotation.y;
+            holder.add(book, pages);
+          }
+          break;
+        }
+        case 'box': {
+          const b = new THREE.Mesh(boxGeo, mat);
+          b.position.y = 0.92 * scale;
+          b.castShadow = !isUsingGLB;
+          const lid = new THREE.Mesh(boxLidGeo, capMat);
+          lid.position.y = 1.92 * scale;
+          holder.add(b, lid);
+          break;
+        }
+        case 'cyl': {
+          const c = new THREE.Mesh(cylGeo, mat);
+          c.position.y = 1.12 * scale;
+          c.castShadow = !isUsingGLB;
+          const cap = new THREE.Mesh(cylCapGeo, capMat);
+          cap.position.y = 2.4 * scale;
+          holder.add(c, cap);
+          break;
+        }
+        case 'cone': {
+          const c = new THREE.Mesh(coneGeo, mat);
+          c.position.y = 1.28 * scale;
+          c.castShadow = !isUsingGLB;
+          holder.add(c);
+          break;
+        }
+        case 'tire': {
+          for (let t = 0; t < 3; t++) {
+            const tire = new THREE.Mesh(tireGeo, t === 1 ? capMat : mat);
+            tire.rotation.x = Math.PI / 2;
+            tire.position.y = (0.3 + t * 0.56) * scale;
+            tire.castShadow = !isUsingGLB;
+            holder.add(tire);
+          }
+          break;
+        }
+        case 'rock': {
+          const rock = new THREE.Mesh(rockGeo, mat);
+          rock.position.y = 0.85 * scale;
+          rock.scale.set(1.0, 1.22, 1.1);
+          rock.rotation.set(placed * 0.3, placed * 0.7, 0);
+          rock.castShadow = !isUsingGLB;
+          holder.add(rock);
+          break;
+        }
+        case 'lantern': {
+          const body = new THREE.Mesh(lanternBodyGeo, capMat);
+          body.position.y = 1.18 * scale;
+          const top = new THREE.Mesh(lanternCapGeo, mat);
+          top.position.y = 2.02 * scale;
+          const bot = new THREE.Mesh(lanternCapGeo, mat);
+          bot.position.y = 0.32 * scale;
+          holder.add(body, top, bot);
+          break;
+        }
+        default: {
+          const p = new THREE.Mesh(pillarGeo, mat);
+          p.position.y = 1.32 * scale;
+          p.castShadow = !isUsingGLB;
+          const cap = new THREE.Mesh(pillarCapGeo, capMat);
+          cap.position.y = 2.75 * scale;
+          holder.add(p, cap);
+          break;
+        }
+      }
+
+      group.add(holder);
+      obstacles.push({
+        id: `edge_${stageId}_${Math.round(pz)}_${side}`,
+        kind: theme.style === 'block' ? 'toyBlock' : 'cup',
+        mesh: holder,
+        baseX: px,
+        baseY: halfH,
+        baseZ: pz,
+        currentX: px,
+        currentY: halfH,
+        currentZ: pz,
+        halfW,
+        halfH,
+        halfD,
+        phaseOffset: 0,
+        speed: 0,
+        amplitude: 0,
+        direction: 1,
+        isSolid: true,
+        statusLabel: theme.label,
+      });
+    }
+    placed += 1;
+  }
+
+  const origDispose = built.dispose;
+  built.dispose = () => {
+    for (const d of edgeDisposables) d.dispose();
+    origDispose();
+  };
+}
+
+/** Stage 19: Giant Toy Room (おもちゃ部屋) — towering blocks, crayons, plush giants & toy arches! */
+function buildProceduralToyRoom(
+  group: THREE.Group,
+  obstacles: CourseObstacle[],
+  textures: ProceduralTextureSet,
+): BuiltCourse {
+  const L = COURSE_CONFIG.length;
+  const W = COURSE_CONFIG.width;
+  const halfTrackW = (W + 2.6) * 0.5;
+  const wallHalfWidth = COURSE_CONFIG.wallHalfWidth;
+
+  const getCenterX = (z: number): number => {
+    const t = Math.max(0, Math.min(1, -z / L));
+    return Math.sin(t * Math.PI * 2.5) * 11.2;
+  };
+
+  const disposables: { dispose: () => void }[] = [];
+  const trackGeom = <T extends THREE.BufferGeometry>(g: T): T => {
+    disposables.push(g);
+    return g;
+  };
+  const trackMat = <T extends THREE.Material>(m: T): T => {
+    disposables.push(m);
+    return m;
+  };
+
+  const floorMat = trackMat(
+    new THREE.MeshStandardMaterial({ map: textures.kidsMat, roughness: 0.72, metalness: 0.04 }),
+  );
+  const woodRailMat = trackMat(
+    new THREE.MeshStandardMaterial({ map: textures.pbr.bundles.wood.map, color: 0xe6be8a, roughness: 0.6 }),
+  );
+  const subFloorMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xd9bfa0, roughness: 0.88 }));
+  const creamMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xfff5e4, roughness: 0.62 }));
+  const toyColors = [0xff595e, 0xffca3a, 0x8ac926, 0x1982c4, 0x9b5de5, 0xff8c42];
+  const toyMats = toyColors.map((c) =>
+    trackMat(new THREE.MeshStandardMaterial({ color: c, roughness: 0.4, metalness: 0.06 })),
+  );
+  const plushMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xb87a4b, map: textures.pbr.bundles.fabric.map, roughness: 0.94 }),
+  );
+  const legoPitMat = trackMat(
+    new THREE.MeshStandardMaterial({ map: textures.kidsSlime, color: 0xffd166, roughness: 0.52, metalness: 0.1 }),
+  );
+  const metalMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xdde3ea, roughness: 0.25, metalness: 0.82 }));
+  const wallMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xfae8d0, roughness: 0.92 }));
+
+  // 1. Bright interlocking playroom mat runway + chunky wooden train-track side rails
+  const runway = new THREE.Mesh(
+    trackGeom(createCurvedRibbonGeometry(getCenterX, 18, -(L + 28), 140, halfTrackW, 0, 0, 1, 1)),
+    floorMat,
+  );
+  runway.receiveShadow = true;
+  group.add(runway);
+
+  for (const side of [-1, 1] as const) {
+    const pts: THREE.Vector3[] = [];
+    const railOff = side * (wallHalfWidth + 0.94);
+    for (let i = 0; i <= 90; i++) {
+      const z = 14 - (i / 90) * (L + 42);
+      pts.push(new THREE.Vector3(getCenterX(z) + railOff, 0.36, z));
+    }
+    const rail = new THREE.Mesh(
+      trackGeom(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 120, 0.34, 8, false)),
+      woodRailMat,
+    );
+    group.add(rail);
+  }
+
+  const subFloor = new THREE.Mesh(trackGeom(new THREE.PlaneGeometry(340, L + 260)), subFloorMat);
+  subFloor.rotation.x = -Math.PI / 2;
+  subFloor.position.set(0, -1.6, -L / 2);
+  group.add(subFloor);
+
+  // 2. Giant mouse-eye scale toy landmarks towering overhead on both sides
+  for (let z = -22; z > -L + 16; z -= 30) {
+    const idx = Math.abs(Math.floor(z / 30));
+    const cx = getCenterX(z);
+
+    for (const side of [-1, 1] as const) {
+      const sx = cx + side * (wallHalfWidth + 6.4);
+      const kind = (idx + (side === 1 ? 1 : 0)) % 3;
+
+      // Towering sunlit playroom wall panels way out behind the toys
+      const wall = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(1.4, 28, 29)), wallMat);
+      wall.position.set(sx + side * 6.5, 12.5, z);
+      group.add(wall);
+
+      if (kind === 0) {
+        // Colossal stacked building-block castle tower (looking straight up!)
+        const tower = new THREE.Group();
+        tower.position.set(sx, -0.4, z);
+        for (let b = 0; b < 5; b++) {
+          const bw = 6.2 - b * 0.55;
+          const bh = 4.2;
+          const block = new THREE.Mesh(
+            trackGeom(new THREE.BoxGeometry(bw, bh, bw)),
+            toyMats[(idx + b) % toyMats.length],
+          );
+          block.position.set((b % 2 === 0 ? 0.35 : -0.35), bh * 0.5 + b * bh, 0);
+          block.rotation.y = (b % 2 === 0 ? 0.08 : -0.07);
+          block.castShadow = true;
+          tower.add(block);
+        }
+        const roof = new THREE.Mesh(trackGeom(new THREE.ConeGeometry(3.2, 5.2, 4)), toyMats[idx % toyMats.length]);
+        roof.position.y = 23.6;
+        roof.rotation.y = Math.PI / 4;
+        tower.add(roof);
+        group.add(tower);
+      } else if (kind === 1) {
+        // Giant crayon cluster leaning skyward like colored columns
+        const cluster = new THREE.Group();
+        cluster.position.set(sx, -0.4, z);
+        for (let c = 0; c < 3; c++) {
+          const crayon = new THREE.Group();
+          const cm = toyMats[(idx + c * 2) % toyMats.length];
+          const body = new THREE.Mesh(trackGeom(new THREE.CylinderGeometry(1.35, 1.35, 17.5, 14)), cm);
+          body.position.y = 8.75;
+          const wrapper = new THREE.Mesh(trackGeom(new THREE.CylinderGeometry(1.39, 1.39, 11.2, 14)), creamMat);
+          wrapper.position.y = 8.2;
+          const tip = new THREE.Mesh(trackGeom(new THREE.ConeGeometry(1.35, 4.4, 14)), cm);
+          tip.position.y = 19.7;
+          crayon.add(body, wrapper, tip);
+          crayon.position.set((c - 1) * 2.1, 0, (c % 2 === 0 ? -1.8 : 1.8));
+          crayon.rotation.z = side * (0.08 - c * 0.05);
+          crayon.rotation.x = (c - 1) * 0.06;
+          cluster.add(crayon);
+        }
+        group.add(cluster);
+      } else {
+        // Giant plush teddy-bear silhouette towering over the runway
+        const bear = new THREE.Group();
+        bear.position.set(sx, 0, z);
+        const belly = new THREE.Mesh(trackGeom(new THREE.SphereGeometry(5.6, 16, 14)), plushMat);
+        belly.scale.set(1.0, 1.3, 0.92);
+        belly.position.y = 6.8;
+        const head = new THREE.Mesh(trackGeom(new THREE.SphereGeometry(4.4, 16, 14)), plushMat);
+        head.position.set(-side * 0.6, 15.8, 0);
+        for (const ez of [-3.1, 3.1]) {
+          const ear = new THREE.Mesh(trackGeom(new THREE.SphereGeometry(1.65, 12, 10)), plushMat);
+          ear.position.set(-side * 0.8, 19.5, ez);
+          bear.add(ear);
+        }
+        bear.add(belly, head);
+        group.add(bear);
+      }
+    }
+
+    // Overhead giant wooden block rainbow arch framing the mouse's upward view!
+    if (idx % 3 === 1) {
+      const arch = new THREE.Mesh(
+        trackGeom(new THREE.TorusGeometry(13.8, 1.35, 10, 28, Math.PI)),
+        toyMats[idx % toyMats.length],
+      );
+      arch.position.set(cx, 7.6, z);
+      group.add(arch);
+    }
+  }
+
+  // 3. Toy Room Obstacles & Gimmicks
+  const addGiantBlock = (lane: number, z: number) => {
+    const g = new THREE.Group();
+    const x = getCenterX(z) + COURSE_CONFIG.laneX[lane];
+    const m = toyMats[Math.abs(Math.floor(z)) % toyMats.length];
+    const cube = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(2.35, 2.35, 2.2)), m);
+    cube.position.y = 1.18;
+    cube.castShadow = true;
+    g.add(cube);
+    for (const sx of [-0.58, 0.58]) {
+      for (const sz of [-0.54, 0.54]) {
+        const stud = new THREE.Mesh(trackGeom(new THREE.CylinderGeometry(0.38, 0.38, 0.34, 12)), m);
+        stud.position.set(sx, 2.5, sz);
+        g.add(stud);
+      }
+    }
+    g.position.set(x, 0, z);
+    group.add(g);
+
+    obstacles.push({
+      id: `tr_block_${z}_${lane}`,
+      kind: 'toyBlock',
+      mesh: g,
+      baseX: x,
+      baseY: 1.35,
+      baseZ: z,
+      currentX: x,
+      currentY: 1.35,
+      currentZ: z,
+      halfW: 1.24,
+      halfH: 1.35,
+      halfD: 1.18,
+      phaseOffset: 0,
+      speed: 0,
+      amplitude: 0,
+      direction: 1,
+      isSolid: true,
+      statusLabel: '巨大ブロック！',
+    });
+  };
+
+  const addCrayonHurdle = (lane: number, z: number) => {
+    const g = new THREE.Group();
+    const x = getCenterX(z) + COURSE_CONFIG.laneX[lane];
+    const m = toyMats[(Math.abs(Math.floor(z)) + 2) % toyMats.length];
+    const shaft = new THREE.Mesh(trackGeom(new THREE.CylinderGeometry(0.42, 0.42, 2.4, 12)), m);
+    shaft.rotation.z = Math.PI / 2;
+    shaft.position.y = 0.42;
+    shaft.castShadow = true;
+    const tip = new THREE.Mesh(trackGeom(new THREE.ConeGeometry(0.42, 0.72, 12)), m);
+    tip.rotation.z = -Math.PI / 2;
+    tip.position.set(1.56, 0.42, 0);
+    g.add(shaft, tip);
+    g.position.set(x, 0, z);
+    group.add(g);
+
+    obstacles.push({
+      id: `tr_crayon_${z}_${lane}`,
+      kind: 'spoon',
+      mesh: g,
+      baseX: x,
+      baseY: 0.5,
+      baseZ: z,
+      currentX: x,
+      currentY: 0.5,
+      currentZ: z,
+      halfW: 1.35,
+      halfH: 0.52,
+      halfD: 0.48,
+      phaseOffset: z * 0.1,
+      speed: 1.2,
+      amplitude: 0,
+      direction: 1,
+      isSolid: true,
+    });
+  };
+
+  const addBouncyBall = (z: number, phaseOffset: number, speed = 1.55) => {
+    const g = new THREE.Group();
+    const ball = new THREE.Mesh(
+      trackGeom(new THREE.SphereGeometry(1.1, 16, 14)),
+      toyMats[Math.abs(Math.floor(z)) % toyMats.length],
+    );
+    ball.castShadow = true;
+    const stripe = new THREE.Mesh(trackGeom(new THREE.TorusGeometry(1.06, 0.14, 8, 18)), creamMat);
+    g.add(ball, stripe);
+    const cx = getCenterX(z);
+    g.position.set(cx, 1.1, z);
+    group.add(g);
+
+    obstacles.push({
+      id: `tr_ball_${z}`,
+      kind: 'tomato',
+      mesh: g,
+      baseX: cx,
+      baseY: 1.1,
+      baseZ: z,
+      currentX: cx,
+      currentY: 1.1,
+      currentZ: z,
+      halfW: 1.05,
+      halfH: 1.02,
+      halfD: 1.05,
+      phaseOffset,
+      speed,
+      amplitude: 3.4,
+      direction: 1,
+      isSolid: true,
+    });
+  };
+
+  const addToyRoller = (z: number, phaseOffset: number) => {
+    const holder = new THREE.Group();
+    const rotor = new THREE.Group();
+    rotor.position.y = 0.86;
+    holder.add(rotor);
+    const drum = new THREE.Mesh(
+      trackGeom(new THREE.CylinderGeometry(0.84, 0.84, 3.3, 14)),
+      toyMats[3],
+    );
+    drum.rotation.z = Math.PI / 2;
+    drum.castShadow = true;
+    rotor.add(drum);
+    for (const side of [-1, 1] as const) {
+      const cap = new THREE.Mesh(trackGeom(new THREE.CylinderGeometry(0.95, 0.95, 0.36, 12)), toyMats[1]);
+      cap.rotation.z = Math.PI / 2;
+      cap.position.x = side * 1.65;
+      rotor.add(cap);
+    }
+    const cx = getCenterX(z);
+    holder.position.set(cx, 0, z);
+    group.add(holder);
+
+    obstacles.push({
+      id: `tr_roller_${z}`,
+      kind: 'cheeseRoller',
+      mesh: holder,
+      baseX: cx,
+      baseY: 0.86,
+      baseZ: z,
+      currentX: cx,
+      currentY: 0.86,
+      currentZ: z,
+      halfW: 1.85,
+      halfH: 0.85,
+      halfD: 0.82,
+      phaseOffset,
+      speed: 1.2,
+      amplitude: 2.35,
+      direction: 1,
+      isSolid: true,
+      rotor,
+    });
+  };
+
+  const addToyHammerPendulum = (z: number, phaseOffset: number) => {
+    const cx = getCenterX(z);
+    const frame = new THREE.Group();
+    frame.position.set(cx, 0, z);
+    const beam = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(12.2, 0.65, 0.65)), woodRailMat);
+    beam.position.set(0, 6.2, 0);
+    frame.add(beam);
+
+    const pivot = new THREE.Group();
+    pivot.position.set(0, 5.2, 0);
+    frame.add(pivot);
+    const rod = new THREE.Mesh(trackGeom(new THREE.CylinderGeometry(0.16, 0.16, 4.1, 8)), metalMat);
+    rod.position.set(0, -2.05, 0);
+    const mallet = new THREE.Mesh(trackGeom(new THREE.CylinderGeometry(0.92, 0.92, 1.95, 14)), toyMats[0]);
+    mallet.rotation.z = Math.PI / 2;
+    mallet.position.set(0, -4.45, 0);
+    pivot.add(rod, mallet);
+    group.add(frame);
+
+    obstacles.push({
+      id: `tr_pend_${z}`,
+      kind: 'hammer',
+      mesh: frame,
+      baseX: cx,
+      baseY: 0,
+      baseZ: z,
+      currentX: cx,
+      currentY: 0.75,
+      currentZ: z,
+      halfW: 1.05,
+      halfH: 1.05,
+      halfD: 0.9,
+      phaseOffset,
+      speed: 1.72,
+      amplitude: 0,
+      direction: 1,
+      isSolid: true,
+      pivot,
+    });
+  };
+
+  const addScatteredToysPit = (z: number, length = 22) => {
+    const cx = getCenterX(z);
+    const slab = new THREE.Mesh(
+      trackGeom(createCurvedRibbonGeometry(getCenterX, z + length * 0.5, z - length * 0.5, 10, W * 0.52, 0.08, 0, 1, 1)),
+      legoPitMat,
+    );
+    slab.receiveShadow = true;
+    group.add(slab);
+
+    obstacles.push({
+      id: `tr_pit_${z}`,
+      kind: 'cheeseRiver',
+      mesh: slab,
+      baseX: cx,
+      baseY: 0.08,
+      baseZ: z,
+      currentX: cx,
+      currentY: 0.08,
+      currentZ: z,
+      halfW: W / 2,
+      halfH: 0.18,
+      halfD: length / 2,
+      phaseOffset: 0,
+      speed: 0,
+      amplitude: 0,
+      direction: 1,
+      isSolid: false,
+      statusLabel: 'おもちゃの山！',
+    });
+
+    const lanePattern = [1, 0, 2];
+    for (let i = 0; i < 3; i++) {
+      const pLane = lanePattern[(Math.abs(Math.floor(z)) + i) % 3];
+      const pz = z + (i - 1) * (length * 0.3);
+      const px = getCenterX(pz) + COURSE_CONFIG.laneX[pLane];
+      const plank = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(2.85, 0.38, 5.2)), woodRailMat);
+      plank.position.set(px, 0.68, pz);
+      plank.castShadow = true;
+      plank.receiveShadow = true;
+      group.add(plank);
+
+      obstacles.push({
+        id: `tr_plat_${z}_${i}`,
+        kind: 'platform',
+        mesh: plank,
+        baseX: px,
+        baseY: 0.68,
+        baseZ: pz,
+        currentX: px,
+        currentY: 0.68,
+        currentZ: pz,
+        halfW: 1.48,
+        halfH: 0.19,
+        halfD: 2.65,
+        phaseOffset: 0,
+        speed: 0,
+        amplitude: 0,
+        direction: 1,
+        isSolid: false,
+      });
+    }
+  };
+
+  const addToyConveyor = (lane: number, z: number, length = 16) => {
+    const beltMat = trackMat(
+      new THREE.MeshStandardMaterial({ map: textures.conveyorOutbound, roughness: 0.34, metalness: 0.14 }),
+    );
+    const belt = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(2.9, 0.14, length)), beltMat);
+    const x = getCenterX(z) + COURSE_CONFIG.laneX[lane];
+    belt.position.set(x, 0.07, z);
+    belt.receiveShadow = true;
+    belt.userData.isConveyorBelt = true;
+    group.add(belt);
+
+    obstacles.push({
+      id: `tr_conv_${z}_${lane}`,
+      kind: 'conveyor',
+      mesh: belt,
+      baseX: x,
+      baseY: 0.07,
+      baseZ: z,
+      currentX: x,
+      currentY: 0.07,
+      currentZ: z,
+      halfW: 1.45,
+      halfH: 0.15,
+      halfD: length / 2,
+      phaseOffset: 0,
+      speed: 0,
+      amplitude: 0,
+      direction: 1,
+      isSolid: false,
+      scrollMat: beltMat,
+    });
+  };
+
+  const addTrampolineSpring = (lane: number, z: number) => {
+    const padGroup = new THREE.Group();
+    const base = new THREE.Mesh(trackGeom(new THREE.CylinderGeometry(1.12, 1.2, 0.28, 16)), toyMats[3]);
+    base.position.y = 0.14;
+    const top = new THREE.Mesh(trackGeom(new THREE.CylinderGeometry(1.32, 1.26, 0.28, 18)), toyMats[1]);
+    top.position.y = 0.4;
+    padGroup.add(base, top);
+    const x = getCenterX(z) + COURSE_CONFIG.laneX[lane];
+    padGroup.position.set(x, 0, z);
+    group.add(padGroup);
+
+    obstacles.push({
+      id: `tr_spring_${z}_${lane}`,
+      kind: 'spring',
+      mesh: padGroup,
+      baseX: x,
+      baseY: 0.25,
+      baseZ: z,
+      currentX: x,
+      currentY: 0.25,
+      currentZ: z,
+      halfW: 1.24,
+      halfH: 0.4,
+      halfD: 1.24,
+      phaseOffset: z * 0.2,
+      speed: 0,
+      amplitude: 0,
+      direction: 1,
+      isSolid: false,
+      extraParts: [top],
+    });
+  };
+
+  const addToyFan = (z: number, side: -1 | 1) => {
+    const cx = getCenterX(z);
+    const fanGroup = new THREE.Group();
+    const body = new THREE.Mesh(trackGeom(new THREE.CylinderGeometry(1.85, 1.55, 2.2, 16)), toyMats[0]);
+    body.rotation.z = Math.PI / 2;
+    body.position.set(side * 6.5, 2.0, 0);
+    fanGroup.add(body);
+    const rotor = new THREE.Group();
+    rotor.position.set(side * 5.6, 2.0, 0);
+    fanGroup.add(rotor);
+    for (let b = 0; b < 4; b++) {
+      const blade = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(0.12, 1.48, 0.42)), toyMats[1]);
+      blade.rotation.x = (b * Math.PI) / 2;
+      blade.position.y = Math.cos((b * Math.PI) / 2) * 0.72;
+      blade.position.z = Math.sin((b * Math.PI) / 2) * 0.72;
+      rotor.add(blade);
+    }
+    const streaks: THREE.Object3D[] = [];
+    const windMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.62 }));
+    for (let w = 0; w < 3; w++) {
+      const streak = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(2.0, 0.08, 0.14)), windMat);
+      streak.position.set(0, 1.0 + w * 0.6, (w - 1) * 1.8);
+      fanGroup.add(streak);
+      streaks.push(streak);
+    }
+    fanGroup.position.set(cx, 0, z);
+    group.add(fanGroup);
+
+    obstacles.push({
+      id: `tr_fan_${z}`,
+      kind: 'fan',
+      mesh: fanGroup,
+      baseX: cx,
+      baseY: 1.5,
+      baseZ: z,
+      currentX: cx,
+      currentY: 1.5,
+      currentZ: z,
+      halfW: W / 2,
+      halfH: 2.5,
+      halfD: 4.5,
+      phaseOffset: 0,
+      speed: 1,
+      amplitude: 0,
+      direction: side === -1 ? 1 : -1,
+      isSolid: false,
+      rotor,
+      extraParts: streaks,
+      statusLabel: 'おもちゃ扇風機！',
+    });
+  };
+
+  let zCursor = -42;
+  let segment = 0;
+  while (zCursor > -(L - 42)) {
+    const pattern = segment % 6;
+    switch (pattern) {
+      case 0:
+        addGiantBlock(segment % 3, zCursor);
+        addCrayonHurdle((segment + 1) % 3, zCursor - 16);
+        addToyConveyor((segment + 2) % 3, zCursor - 34, 16);
+        zCursor -= 54;
+        break;
+      case 1:
+        addScatteredToysPit(zCursor - 10, 22);
+        addTrampolineSpring(1, zCursor + 4);
+        zCursor -= 50;
+        break;
+      case 2:
+        addBouncyBall(zCursor, segment * 1.35, 1.55);
+        addGiantBlock((segment + 2) % 3, zCursor - 22);
+        addTrampolineSpring(segment % 3, zCursor - 36);
+        zCursor -= 52;
+        break;
+      case 3:
+        addToyHammerPendulum(zCursor, segment * 0.9);
+        addCrayonHurdle(0, zCursor - 22);
+        addCrayonHurdle(2, zCursor - 22);
+        zCursor -= 50;
+        break;
+      case 4:
+        addToyFan(zCursor - 6, segment % 2 === 0 ? -1 : 1);
+        addToyRoller(zCursor - 26, segment * 1.15);
+        zCursor -= 52;
+        break;
+      default:
+        addToyRoller(zCursor, segment * 0.72);
+        addScatteredToysPit(zCursor - 24, 20);
+        addGiantBlock((segment + 1) % 3, zCursor - 44);
+        zCursor -= 58;
+        break;
+    }
+    segment += 1;
+  }
+
+  const boostTex = createBoostPadTexture(false);
+  const boostTexReturn = createBoostPadTexture(true);
+  const boostMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: boostTex,
+      emissive: 0xffa014,
+      emissiveMap: boostTex,
+      emissiveIntensity: 0.58,
+      roughness: 0.35,
+      metalness: 0.2,
+    }),
+  );
+  boostMat.userData.outboundTex = boostTex;
+  boostMat.userData.returnTex = boostTexReturn;
+  const turboCheeseMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: textures.cheeseSkin,
+      color: 0xffd540,
+      emissive: 0xff9800,
+      emissiveIntensity: 0.24,
+      roughness: 0.42,
+    }),
+  );
+  for (let bz = -78; bz > -(L - 55); bz -= 100) {
+    const lane = Math.abs(Math.floor(bz / 100)) % 3;
+    const otherLane = (lane + 1) % 3;
+    addSpeedBoostPad(group, obstacles, boostMat, getCenterX(bz) + COURSE_CONFIG.laneX[lane], bz, 1.12, 2.55, `tr_boost_${bz}`);
+    addTurboCheesePickup(group, obstacles, turboCheeseMat, getCenterX(bz - 34) + COURSE_CONFIG.laneX[otherLane], bz - 34, `tr_tcheese_${bz}`, Math.abs(bz) * 0.05);
+  }
+
+  const startArch = createStartArch(textures);
+  startArch.position.set(getCenterX(-2), 0, -2);
+  group.add(startArch);
+
+  const dustParticles = createDustMotes(120, L + 20, 34);
+  group.add(dustParticles);
+
+  return {
+    group,
+    obstacles,
+    isUsingGLB: false,
+    stageId: 'toyroom',
+    courseLength: L,
+    laneX: COURSE_CONFIG.laneX,
+    wallHalfWidth,
+    getCenterX,
+    startArch,
+    dustParticles,
+    dispose: () => {
+      dustParticles.geometry.dispose();
+      (dustParticles.material as THREE.Material).dispose();
+      boostTex.dispose();
+      boostTexReturn.dispose();
+      for (const d of disposables) d.dispose();
+    },
+  };
+}
+
+/** Stage 20: Colossal Bookshelf Canyon (本棚) — towering hardcover cliffs, brass beams & reading lamps! */
+function buildProceduralBookshelf(
+  group: THREE.Group,
+  obstacles: CourseObstacle[],
+  textures: ProceduralTextureSet,
+): BuiltCourse {
+  const L = COURSE_CONFIG.length;
+  const W = COURSE_CONFIG.width;
+  const halfTrackW = (W + 2.6) * 0.5;
+  const wallHalfWidth = COURSE_CONFIG.wallHalfWidth;
+
+  const getCenterX = (z: number): number => {
+    const t = Math.max(0, Math.min(1, -z / L));
+    return Math.sin(t * Math.PI * 2.0 + 0.4) * 9.8;
+  };
+
+  const disposables: { dispose: () => void }[] = [];
+  const trackGeom = <T extends THREE.BufferGeometry>(g: T): T => {
+    disposables.push(g);
+    return g;
+  };
+  const trackMat = <T extends THREE.Material>(m: T): T => {
+    disposables.push(m);
+    return m;
+  };
+
+  const shelfFloorMat = trackMat(
+    new THREE.MeshStandardMaterial({ map: textures.atticWood, color: 0x9e6f45, roughness: 0.68, metalness: 0.06 }),
+  );
+  const mahoganyMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b2316, roughness: 0.85 }));
+  const brassMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xd4a94f, roughness: 0.28, metalness: 0.86 }));
+  const pageMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xf4ead2, map: textures.pbr.bundles.paper.map, roughness: 0.9 }),
+  );
+  const spineColors = [0x8c2f39, 0x264653, 0x3d5a80, 0x6b4f3a, 0x2f6b55, 0x5c3a6e, 0xa86432];
+  const spineMats = spineColors.map((c) =>
+    trackMat(new THREE.MeshStandardMaterial({ color: c, roughness: 0.78, metalness: 0.06 })),
+  );
+  const lampGlowMat = trackMat(
+    new THREE.MeshBasicMaterial({ color: 0xffe4a8, transparent: true, opacity: 0.72 }),
+  );
+
+  // 1. Mahogany bookshelf runway + brass trim guide rails
+  const runway = new THREE.Mesh(
+    trackGeom(createCurvedRibbonGeometry(getCenterX, 18, -(L + 28), 140, halfTrackW, 0, 0, 1, 1)),
+    shelfFloorMat,
+  );
+  runway.receiveShadow = true;
+  group.add(runway);
+
+  for (const side of [-1, 1] as const) {
+    const pts: THREE.Vector3[] = [];
+    const railOff = side * (wallHalfWidth + 0.94);
+    for (let i = 0; i <= 90; i++) {
+      const z = 14 - (i / 90) * (L + 42);
+      pts.push(new THREE.Vector3(getCenterX(z) + railOff, 0.34, z));
+    }
+    const bar = new THREE.Mesh(
+      trackGeom(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 120, 0.3, 8, false)),
+      brassMat,
+    );
+    group.add(bar);
+  }
+
+  const subFloor = new THREE.Mesh(trackGeom(new THREE.PlaneGeometry(320, L + 240)), mahoganyMat);
+  subFloor.rotation.x = -Math.PI / 2;
+  subFloor.position.set(0, -1.6, -L / 2);
+  group.add(subFloor);
+
+  // 2. Sky-high bookshelves & giant leaning hardcover volumes towering overhead!
+  for (let z = -18; z > -L + 12; z -= 26) {
+    const idx = Math.abs(Math.floor(z / 26));
+    const cx = getCenterX(z);
+
+    for (const side of [-1, 1] as const) {
+      const sx = cx + side * (wallHalfWidth + 5.8);
+
+      // Massive vertical wooden bookcase back panel rising 28m up
+      const back = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(1.4, 28, 25.5)), mahoganyMat);
+      back.position.set(sx + side * 4.8, 12.5, z);
+      group.add(back);
+
+      // Shelf ledges climbing upward so mouse looks up into multi-story library shelves
+      for (const sy of [0, 12.2, 23.5]) {
+        const ledge = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(9.0, 0.95, 25.5)), mahoganyMat);
+        ledge.position.set(sx + side * 0.6, sy, z);
+        group.add(ledge);
+      }
+
+      // Row of colossal vertical hardcover books on lower & upper shelves
+      for (const tierY of [0.5, 12.7]) {
+        for (let b = -2; b <= 2; b++) {
+          const bH = 9.4 + ((idx + b + (tierY > 5 ? 1 : 0)) % 3) * 1.1;
+          const bThick = 3.2;
+          const sm = spineMats[(idx * 3 + b + 14 + (side === 1 ? 2 : 0)) % spineMats.length];
+          const book = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(6.8, bH, bThick)), sm);
+          book.position.set(sx, tierY + bH * 0.5, z + b * 4.3);
+          // Slight leaning bookend tilt for dramatic towering canyon silhouette
+          if (b === 2 && idx % 2 === 0) {
+            book.rotation.x = 0.16;
+          } else if (b === -2 && idx % 3 === 1) {
+            book.rotation.x = -0.14;
+          }
+          book.castShadow = true;
+          group.add(book);
+
+          // Gold foil spine band
+          const foil = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(0.18, 0.6, bThick * 0.88)), brassMat);
+          foil.position.set(sx - side * 3.42, tierY + bH * 0.72, z + b * 4.3);
+          group.add(foil);
+        }
+      }
+    }
+
+    // Overhead wooden cross-beam & glowing brass reading lamp every few bays
+    if (idx % 3 === 1) {
+      const beam = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(25, 1.2, 1.8)), mahoganyMat);
+      beam.position.set(cx, 20.5, z);
+      group.add(beam);
+
+      const shade = new THREE.Mesh(trackGeom(new THREE.ConeGeometry(2.2, 1.6, 12)), brassMat);
+      shade.position.set(cx, 18.2, z);
+      const bulb = new THREE.Mesh(trackGeom(new THREE.SphereGeometry(0.8, 10, 8)), lampGlowMat);
+      bulb.position.set(cx, 17.5, z);
+      group.add(shade, bulb);
+    }
+  }
+
+  // 3. Bookshelf Obstacles & Gimmicks
+  const addBookStack = (lane: number, z: number) => {
+    const g = new THREE.Group();
+    const x = getCenterX(z) + COURSE_CONFIG.laneX[lane];
+    for (let b = 0; b < 3; b++) {
+      const sm = spineMats[(Math.abs(Math.floor(z)) + b) % spineMats.length];
+      const book = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(2.45, 0.78, 2.2)), sm);
+      book.position.y = 0.39 + b * 0.78;
+      book.rotation.y = (b - 1) * 0.12;
+      book.castShadow = true;
+      const pages = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(2.3, 0.6, 2.02)), pageMat);
+      pages.position.set(0.08, 0.39 + b * 0.78, 0);
+      pages.rotation.y = book.rotation.y;
+      g.add(book, pages);
+    }
+    g.position.set(x, 0, z);
+    group.add(g);
+
+    obstacles.push({
+      id: `bs_stack_${z}_${lane}`,
+      kind: 'cup',
+      mesh: g,
+      baseX: x,
+      baseY: 1.25,
+      baseZ: z,
+      currentX: x,
+      currentY: 1.25,
+      currentZ: z,
+      halfW: 1.3,
+      halfH: 1.32,
+      halfD: 1.18,
+      phaseOffset: 0,
+      speed: 0,
+      amplitude: 0,
+      direction: 1,
+      isSolid: true,
+      statusLabel: '分厚い本！',
+    });
+  };
+
+  const addPencilHurdle = (lane: number, z: number) => {
+    const g = new THREE.Group();
+    const x = getCenterX(z) + COURSE_CONFIG.laneX[lane];
+    const shaft = new THREE.Mesh(trackGeom(new THREE.CylinderGeometry(0.32, 0.32, 2.55, 6)), spineMats[6]);
+    shaft.rotation.z = Math.PI / 2;
+    shaft.position.y = 0.42;
+    shaft.castShadow = true;
+    const tip = new THREE.Mesh(trackGeom(new THREE.ConeGeometry(0.32, 0.65, 6)), pageMat);
+    tip.rotation.z = -Math.PI / 2;
+    tip.position.set(1.58, 0.42, 0);
+    g.add(shaft, tip);
+    g.position.set(x, 0, z);
+    group.add(g);
+
+    obstacles.push({
+      id: `bs_pencil_${z}_${lane}`,
+      kind: 'spoon',
+      mesh: g,
+      baseX: x,
+      baseY: 0.48,
+      baseZ: z,
+      currentX: x,
+      currentY: 0.48,
+      currentZ: z,
+      halfW: 1.35,
+      halfH: 0.48,
+      halfD: 0.46,
+      phaseOffset: z * 0.1,
+      speed: 1.2,
+      amplitude: 0,
+      direction: 1,
+      isSolid: true,
+    });
+  };
+
+  const addRollingScroll = (z: number, phaseOffset: number, speed = 1.48) => {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(trackGeom(new THREE.SphereGeometry(1.04, 16, 14)), brassMat);
+    body.castShadow = true;
+    const band = new THREE.Mesh(trackGeom(new THREE.TorusGeometry(1.0, 0.12, 8, 16)), spineMats[0]);
+    g.add(body, band);
+    const cx = getCenterX(z);
+    g.position.set(cx, 1.04, z);
+    group.add(g);
+
+    obstacles.push({
+      id: `bs_orb_${z}`,
+      kind: 'tomato',
+      mesh: g,
+      baseX: cx,
+      baseY: 1.04,
+      baseZ: z,
+      currentX: cx,
+      currentY: 1.04,
+      currentZ: z,
+      halfW: 1.02,
+      halfH: 1.0,
+      halfD: 1.02,
+      phaseOffset,
+      speed,
+      amplitude: 3.3,
+      direction: 1,
+      isSolid: true,
+    });
+  };
+
+  const addPaperRoller = (z: number, phaseOffset: number) => {
+    const holder = new THREE.Group();
+    const rotor = new THREE.Group();
+    rotor.position.y = 0.85;
+    holder.add(rotor);
+    const roll = new THREE.Mesh(trackGeom(new THREE.CylinderGeometry(0.82, 0.82, 3.25, 16)), pageMat);
+    roll.rotation.z = Math.PI / 2;
+    roll.castShadow = true;
+    rotor.add(roll);
+    for (const side of [-1, 1] as const) {
+      const cap = new THREE.Mesh(trackGeom(new THREE.CylinderGeometry(0.92, 0.92, 0.34, 14)), brassMat);
+      cap.rotation.z = Math.PI / 2;
+      cap.position.x = side * 1.65;
+      rotor.add(cap);
+    }
+    const cx = getCenterX(z);
+    holder.position.set(cx, 0, z);
+    group.add(holder);
+
+    obstacles.push({
+      id: `bs_roller_${z}`,
+      kind: 'cheeseRoller',
+      mesh: holder,
+      baseX: cx,
+      baseY: 0.85,
+      baseZ: z,
+      currentX: cx,
+      currentY: 0.85,
+      currentZ: z,
+      halfW: 1.85,
+      halfH: 0.85,
+      halfD: 0.82,
+      phaseOffset,
+      speed: 1.18,
+      amplitude: 2.35,
+      direction: 1,
+      isSolid: true,
+      rotor,
+    });
+  };
+
+  const addBookmarkPendulum = (z: number, phaseOffset: number) => {
+    const cx = getCenterX(z);
+    const frame = new THREE.Group();
+    frame.position.set(cx, 0, z);
+    const beam = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(12.2, 0.56, 0.56)), mahoganyMat);
+    beam.position.set(0, 6.1, 0);
+    frame.add(beam);
+
+    const pivot = new THREE.Group();
+    pivot.position.set(0, 5.2, 0);
+    frame.add(pivot);
+    const ribbon = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(0.32, 4.1, 0.14)), spineMats[0]);
+    ribbon.position.set(0, -2.05, 0);
+    const tassel = new THREE.Mesh(trackGeom(new THREE.CylinderGeometry(0.55, 0.92, 1.75, 12)), brassMat);
+    tassel.position.set(0, -4.45, 0);
+    pivot.add(ribbon, tassel);
+    group.add(frame);
+
+    obstacles.push({
+      id: `bs_pend_${z}`,
+      kind: 'hammer',
+      mesh: frame,
+      baseX: cx,
+      baseY: 0,
+      baseZ: z,
+      currentX: cx,
+      currentY: 0.75,
+      currentZ: z,
+      halfW: 1.02,
+      halfH: 1.05,
+      halfD: 0.9,
+      phaseOffset,
+      speed: 1.65,
+      amplitude: 0,
+      direction: 1,
+      isSolid: true,
+      pivot,
+    });
+  };
+
+  const addLoosePagesZone = (z: number, length = 22) => {
+    const cx = getCenterX(z);
+    const slab = new THREE.Mesh(
+      trackGeom(createCurvedRibbonGeometry(getCenterX, z + length * 0.5, z - length * 0.5, 10, W * 0.52, 0.08, 0, 1, 1)),
+      pageMat,
+    );
+    slab.receiveShadow = true;
+    group.add(slab);
+
+    obstacles.push({
+      id: `bs_pages_${z}`,
+      kind: 'cheeseRiver',
+      mesh: slab,
+      baseX: cx,
+      baseY: 0.08,
+      baseZ: z,
+      currentX: cx,
+      currentY: 0.08,
+      currentZ: z,
+      halfW: W / 2,
+      halfH: 0.18,
+      halfD: length / 2,
+      phaseOffset: 0,
+      speed: 0,
+      amplitude: 0,
+      direction: 1,
+      isSolid: false,
+      statusLabel: 'ちらかった紙！',
+    });
+
+    const lanePattern = [2, 1, 0];
+    for (let i = 0; i < 3; i++) {
+      const pLane = lanePattern[(Math.abs(Math.floor(z)) + i) % 3];
+      const pz = z + (i - 1) * (length * 0.3);
+      const px = getCenterX(pz) + COURSE_CONFIG.laneX[pLane];
+      const book = new THREE.Mesh(
+        trackGeom(new THREE.BoxGeometry(2.85, 0.42, 5.2)),
+        spineMats[(i + Math.abs(Math.floor(z))) % spineMats.length],
+      );
+      book.position.set(px, 0.68, pz);
+      book.castShadow = true;
+      book.receiveShadow = true;
+      group.add(book);
+
+      obstacles.push({
+        id: `bs_plat_${z}_${i}`,
+        kind: 'platform',
+        mesh: book,
+        baseX: px,
+        baseY: 0.68,
+        baseZ: pz,
+        currentX: px,
+        currentY: 0.68,
+        currentZ: pz,
+        halfW: 1.48,
+        halfH: 0.21,
+        halfD: 2.65,
+        phaseOffset: 0,
+        speed: 0,
+        amplitude: 0,
+        direction: 1,
+        isSolid: false,
+      });
+    }
+  };
+
+  const addBookConveyor = (lane: number, z: number, length = 16) => {
+    const beltMat = trackMat(
+      new THREE.MeshStandardMaterial({ map: textures.conveyorOutbound, roughness: 0.34, metalness: 0.14 }),
+    );
+    const belt = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(2.9, 0.14, length)), beltMat);
+    const x = getCenterX(z) + COURSE_CONFIG.laneX[lane];
+    belt.position.set(x, 0.07, z);
+    belt.receiveShadow = true;
+    belt.userData.isConveyorBelt = true;
+    group.add(belt);
+
+    obstacles.push({
+      id: `bs_conv_${z}_${lane}`,
+      kind: 'conveyor',
+      mesh: belt,
+      baseX: x,
+      baseY: 0.07,
+      baseZ: z,
+      currentX: x,
+      currentY: 0.07,
+      currentZ: z,
+      halfW: 1.45,
+      halfH: 0.15,
+      halfD: length / 2,
+      phaseOffset: 0,
+      speed: 0,
+      amplitude: 0,
+      direction: 1,
+      isSolid: false,
+      scrollMat: beltMat,
+    });
+  };
+
+  const addNotebookSpring = (lane: number, z: number) => {
+    const padGroup = new THREE.Group();
+    const base = new THREE.Mesh(trackGeom(new THREE.CylinderGeometry(1.04, 1.12, 0.28, 16)), mahoganyMat);
+    base.position.y = 0.14;
+    const top = new THREE.Mesh(trackGeom(new THREE.CylinderGeometry(1.26, 1.2, 0.28, 18)), brassMat);
+    top.position.y = 0.4;
+    padGroup.add(base, top);
+    const x = getCenterX(z) + COURSE_CONFIG.laneX[lane];
+    padGroup.position.set(x, 0, z);
+    group.add(padGroup);
+
+    obstacles.push({
+      id: `bs_spring_${z}_${lane}`,
+      kind: 'spring',
+      mesh: padGroup,
+      baseX: x,
+      baseY: 0.25,
+      baseZ: z,
+      currentX: x,
+      currentY: 0.25,
+      currentZ: z,
+      halfW: 1.24,
+      halfH: 0.4,
+      halfD: 1.24,
+      phaseOffset: z * 0.2,
+      speed: 0,
+      amplitude: 0,
+      direction: 1,
+      isSolid: false,
+      extraParts: [top],
+    });
+  };
+
+  const addLibraryFan = (z: number, side: -1 | 1) => {
+    const cx = getCenterX(z);
+    const fanGroup = new THREE.Group();
+    const body = new THREE.Mesh(trackGeom(new THREE.CylinderGeometry(1.8, 1.5, 2.2, 16)), mahoganyMat);
+    body.rotation.z = Math.PI / 2;
+    body.position.set(side * 6.5, 2.0, 0);
+    fanGroup.add(body);
+    const rotor = new THREE.Group();
+    rotor.position.set(side * 5.6, 2.0, 0);
+    fanGroup.add(rotor);
+    for (let b = 0; b < 4; b++) {
+      const blade = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(0.12, 1.45, 0.4)), brassMat);
+      blade.rotation.x = (b * Math.PI) / 2;
+      blade.position.y = Math.cos((b * Math.PI) / 2) * 0.72;
+      blade.position.z = Math.sin((b * Math.PI) / 2) * 0.72;
+      rotor.add(blade);
+    }
+    const streaks: THREE.Object3D[] = [];
+    const windMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xffeacc, transparent: true, opacity: 0.56 }));
+    for (let w = 0; w < 3; w++) {
+      const streak = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(2.0, 0.08, 0.14)), windMat);
+      streak.position.set(0, 1.0 + w * 0.6, (w - 1) * 1.8);
+      fanGroup.add(streak);
+      streaks.push(streak);
+    }
+    fanGroup.position.set(cx, 0, z);
+    group.add(fanGroup);
+
+    obstacles.push({
+      id: `bs_fan_${z}`,
+      kind: 'fan',
+      mesh: fanGroup,
+      baseX: cx,
+      baseY: 1.5,
+      baseZ: z,
+      currentX: cx,
+      currentY: 1.5,
+      currentZ: z,
+      halfW: W / 2,
+      halfH: 2.5,
+      halfD: 4.5,
+      phaseOffset: 0,
+      speed: 1,
+      amplitude: 0,
+      direction: side === -1 ? 1 : -1,
+      isSolid: false,
+      rotor,
+      extraParts: streaks,
+      statusLabel: 'ページの風！',
+    });
+  };
+
+  let zCursor = -42;
+  let segment = 0;
+  while (zCursor > -(L - 42)) {
+    const pattern = segment % 6;
+    switch (pattern) {
+      case 0:
+        addBookStack(segment % 3, zCursor);
+        addPencilHurdle((segment + 1) % 3, zCursor - 16);
+        addBookConveyor((segment + 2) % 3, zCursor - 34, 16);
+        zCursor -= 54;
+        break;
+      case 1:
+        addLoosePagesZone(zCursor - 10, 22);
+        addNotebookSpring(1, zCursor + 4);
+        zCursor -= 50;
+        break;
+      case 2:
+        addRollingScroll(zCursor, segment * 1.3, 1.5);
+        addBookStack((segment + 2) % 3, zCursor - 22);
+        addNotebookSpring(segment % 3, zCursor - 36);
+        zCursor -= 52;
+        break;
+      case 3:
+        addBookmarkPendulum(zCursor, segment * 0.85);
+        addPencilHurdle(0, zCursor - 22);
+        addPencilHurdle(2, zCursor - 22);
+        zCursor -= 50;
+        break;
+      case 4:
+        addLibraryFan(zCursor - 6, segment % 2 === 0 ? -1 : 1);
+        addPaperRoller(zCursor - 26, segment * 1.15);
+        zCursor -= 52;
+        break;
+      default:
+        addPaperRoller(zCursor, segment * 0.7);
+        addLoosePagesZone(zCursor - 24, 20);
+        addBookStack((segment + 1) % 3, zCursor - 44);
+        zCursor -= 58;
+        break;
+    }
+    segment += 1;
+  }
+
+  const boostTex = createBoostPadTexture(false);
+  const boostTexReturn = createBoostPadTexture(true);
+  const boostMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: boostTex,
+      emissive: 0xffa014,
+      emissiveMap: boostTex,
+      emissiveIntensity: 0.58,
+      roughness: 0.35,
+      metalness: 0.2,
+    }),
+  );
+  boostMat.userData.outboundTex = boostTex;
+  boostMat.userData.returnTex = boostTexReturn;
+  const turboCheeseMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: textures.cheeseSkin,
+      color: 0xffd540,
+      emissive: 0xff9800,
+      emissiveIntensity: 0.24,
+      roughness: 0.42,
+    }),
+  );
+  for (let bz = -78; bz > -(L - 55); bz -= 100) {
+    const lane = Math.abs(Math.floor(bz / 100)) % 3;
+    const otherLane = (lane + 1) % 3;
+    addSpeedBoostPad(group, obstacles, boostMat, getCenterX(bz) + COURSE_CONFIG.laneX[lane], bz, 1.12, 2.55, `bs_boost_${bz}`);
+    addTurboCheesePickup(group, obstacles, turboCheeseMat, getCenterX(bz - 34) + COURSE_CONFIG.laneX[otherLane], bz - 34, `bs_tcheese_${bz}`, Math.abs(bz) * 0.05);
+  }
+
+  const startArch = createStartArch(textures);
+  startArch.position.set(getCenterX(-2), 0, -2);
+  group.add(startArch);
+
+  const dustParticles = createDustMotes(140, L + 20, 32);
+  group.add(dustParticles);
+
+  return {
+    group,
+    obstacles,
+    isUsingGLB: false,
+    stageId: 'bookshelf',
+    courseLength: L,
+    laneX: COURSE_CONFIG.laneX,
+    wallHalfWidth,
+    getCenterX,
+    startArch,
+    dustParticles,
+    dispose: () => {
+      dustParticles.geometry.dispose();
+      (dustParticles.material as THREE.Material).dispose();
+      boostTex.dispose();
+      boostTexReturn.dispose();
+      for (const d of disposables) d.dispose();
+    },
+  };
+}
+
+/** Stage 21: Grand Walk-In Closet (ウォークインクローゼット) — double-height boutique racks & display towers! */
+function buildProceduralWalkInCloset(
+  group: THREE.Group,
+  obstacles: CourseObstacle[],
+  textures: ProceduralTextureSet,
+): BuiltCourse {
+  const L = COURSE_CONFIG.length;
+  const W = COURSE_CONFIG.width;
+  const halfTrackW = (W + 2.6) * 0.5;
+  const wallHalfWidth = COURSE_CONFIG.wallHalfWidth;
+
+  const getCenterX = (z: number): number => {
+    const t = Math.max(0, Math.min(1, -z / L));
+    return Math.sin(t * Math.PI * 3.0 + 0.6) * 11.4;
+  };
+
+  const disposables: { dispose: () => void }[] = [];
+  const trackGeom = <T extends THREE.BufferGeometry>(g: T): T => {
+    disposables.push(g);
+    return g;
+  };
+  const trackMat = <T extends THREE.Material>(m: T): T => {
+    disposables.push(m);
+    return m;
+  };
+
+  const floorMat = trackMat(
+    new THREE.MeshStandardMaterial({ map: textures.closetWood, color: 0xf0e0cc, roughness: 0.42, metalness: 0.08 }),
+  );
+  const marbleMat = trackMat(
+    new THREE.MeshStandardMaterial({ map: textures.pbr.bundles.marble.map, roughness: 0.24, metalness: 0.06 }),
+  );
+  const espressoMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b2a24, roughness: 0.72 }));
+  const brassMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xd9b36c, roughness: 0.22, metalness: 0.9 }));
+  const creamMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf7f0e6, roughness: 0.78 }));
+  const velvetMat = trackMat(
+    new THREE.MeshStandardMaterial({ map: textures.closetLaundry, color: 0xc99ca3, roughness: 0.94, metalness: 0.02 }),
+  );
+  const garmentColors = [0x2e3545, 0x9c3d48, 0xd9c2a3, 0x456b65, 0x705675, 0xe8e0d5, 0xb88644];
+  const garmentMats = garmentColors.map((c) =>
+    trackMat(new THREE.MeshStandardMaterial({ color: c, map: textures.pbr.bundles.fabric.map, roughness: 0.92 })),
+  );
+  const spotMat = trackMat(
+    new THREE.MeshBasicMaterial({ color: 0xfff0d0, transparent: true, opacity: 0.72 }),
+  );
+
+  // 1. Polished herringbone-toned hardwood walkway + champagne-brass rails
+  const runway = new THREE.Mesh(
+    trackGeom(createCurvedRibbonGeometry(getCenterX, 18, -(L + 28), 140, halfTrackW, 0, 0, 1, 1)),
+    floorMat,
+  );
+  runway.receiveShadow = true;
+  group.add(runway);
+
+  for (const side of [-1, 1] as const) {
+    const pts: THREE.Vector3[] = [];
+    const railOff = side * (wallHalfWidth + 0.94);
+    for (let i = 0; i <= 90; i++) {
+      const z = 14 - (i / 90) * (L + 42);
+      pts.push(new THREE.Vector3(getCenterX(z) + railOff, 0.34, z));
+    }
+    const bar = new THREE.Mesh(
+      trackGeom(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 120, 0.3, 8, false)),
+      brassMat,
+    );
+    group.add(bar);
+  }
+
+  const subFloor = new THREE.Mesh(trackGeom(new THREE.PlaneGeometry(340, L + 260)), espressoMat);
+  subFloor.rotation.x = -Math.PI / 2;
+  subFloor.position.set(0, -1.6, -L / 2);
+  group.add(subFloor);
+
+  // 2. Double-height boutique walk-in closet architecture (28m towering wardrobes & overhead hanging racks!)
+  for (let z = -18; z > -L + 12; z -= 28) {
+    const idx = Math.abs(Math.floor(z / 28));
+    const cx = getCenterX(z);
+
+    for (const side of [-1, 1] as const) {
+      const sx = cx + side * (wallHalfWidth + 6.4);
+      const kind = (idx + (side === 1 ? 1 : 0)) % 3;
+
+      // Towering espresso wardrobe alcove walls rising far overhead
+      const back = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(1.4, 29, 27.5)), espressoMat);
+      back.position.set(sx + side * 5.2, 13.0, z);
+      group.add(back);
+
+      if (kind === 0) {
+        // Double-tier hanging coat & dress racks reaching sky-high
+        for (const tierY of [11.5, 22.8]) {
+          const rod = new THREE.Mesh(trackGeom(new THREE.CylinderGeometry(0.45, 0.45, 22, 12)), brassMat);
+          rod.rotation.x = Math.PI / 2;
+          rod.position.set(sx, tierY, z);
+          group.add(rod);
+          for (let gIdx = -2; gIdx <= 2; gIdx++) {
+            const gm = garmentMats[(idx + gIdx + 7 + (tierY > 15 ? 2 : 0)) % garmentMats.length];
+            const garment = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(4.4, 9.2, 2.5)), gm);
+            garment.position.set(sx, tierY - 5.2, z + gIdx * 3.9);
+            garment.rotation.z = side * (gIdx % 2 === 0 ? 0.05 : -0.05);
+            group.add(garment);
+          }
+        }
+      } else if (kind === 1) {
+        // Giant illuminated boutique handbag & designer box display tower
+        const tower = new THREE.Group();
+        tower.position.set(sx, -0.4, z);
+        for (let t = 0; t < 4; t++) {
+          const shelf = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(6.8, 0.7, 10.2)), marbleMat);
+          shelf.position.y = 2.5 + t * 5.8;
+          const displayBox = new THREE.Mesh(
+            trackGeom(new THREE.BoxGeometry(4.6, 3.4, 6.2)),
+            garmentMats[(idx + t) % garmentMats.length],
+          );
+          displayBox.position.set(-side * 0.4, 4.55 + t * 5.8, 0);
+          displayBox.castShadow = true;
+          tower.add(shelf, displayBox);
+        }
+        group.add(tower);
+      } else {
+        // Giant round stacked hatbox column + marble base island
+        const island = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(6.5, 4.2, 9.2)), marbleMat);
+        island.position.set(sx, 1.8, z);
+        group.add(island);
+        for (let h = 0; h < 4; h++) {
+          const r = 3.2 - h * 0.35;
+          const hatbox = new THREE.Mesh(
+            trackGeom(new THREE.CylinderGeometry(r, r, 3.6, 18)),
+            garmentMats[(idx + h + 2) % garmentMats.length],
+          );
+          hatbox.position.set(sx, 5.7 + h * 3.8, z);
+          hatbox.castShadow = true;
+          group.add(hatbox);
+        }
+      }
+    }
+
+    // Overhead skylight ceiling beam + warm boutique spotlight globe
+    if (idx % 3 === 1) {
+      const bridge = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(27, 1.2, 1.6)), brassMat);
+      bridge.position.set(cx, 23.0, z);
+      group.add(bridge);
+      const bulb = new THREE.Mesh(trackGeom(new THREE.SphereGeometry(1.15, 12, 10)), spotMat);
+      bulb.position.set(cx, 21.8, z);
+      group.add(bulb);
+    }
+  }
+
+  // 3. Walk-In Closet Obstacles & Gimmicks
+  const addHatbox = (lane: number, z: number) => {
+    const g = new THREE.Group();
+    const x = getCenterX(z) + COURSE_CONFIG.laneX[lane];
+    const m = garmentMats[Math.abs(Math.floor(z)) % garmentMats.length];
+    const box = new THREE.Mesh(trackGeom(new THREE.CylinderGeometry(1.18, 1.22, 2.2, 18)), m);
+    box.position.y = 1.1;
+    box.castShadow = true;
+    const lid = new THREE.Mesh(trackGeom(new THREE.CylinderGeometry(1.28, 1.28, 0.42, 18)), creamMat);
+    lid.position.y = 2.25;
+    g.add(box, lid);
+    g.position.set(x, 0, z);
+    group.add(g);
+
+    obstacles.push({
+      id: `wc_hatbox_${z}_${lane}`,
+      kind: 'cup',
+      mesh: g,
+      baseX: x,
+      baseY: 1.35,
+      baseZ: z,
+      currentX: x,
+      currentY: 1.35,
+      currentZ: z,
+      halfW: 1.28,
+      halfH: 1.4,
+      halfD: 1.25,
+      phaseOffset: 0,
+      speed: 0,
+      amplitude: 0,
+      direction: 1,
+      isSolid: true,
+      statusLabel: '巨大ハットボックス！',
+    });
+  };
+
+  const addVelvetHanger = (lane: number, z: number) => {
+    const g = new THREE.Group();
+    const x = getCenterX(z) + COURSE_CONFIG.laneX[lane];
+    const bar = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(2.75, 0.46, 0.42)), espressoMat);
+    bar.position.y = 0.42;
+    bar.castShadow = true;
+    const hook = new THREE.Mesh(trackGeom(new THREE.TorusGeometry(0.32, 0.08, 6, 12, Math.PI * 1.4)), brassMat);
+    hook.position.set(0, 0.96, 0);
+    g.add(bar, hook);
+    g.position.set(x, 0, z);
+    group.add(g);
+
+    obstacles.push({
+      id: `wc_hanger_${z}_${lane}`,
+      kind: 'spoon',
+      mesh: g,
+      baseX: x,
+      baseY: 0.56,
+      baseZ: z,
+      currentX: x,
+      currentY: 0.56,
+      currentZ: z,
+      halfW: 1.32,
+      halfH: 0.56,
+      halfD: 0.52,
+      phaseOffset: z * 0.1,
+      speed: 1.4,
+      amplitude: 0,
+      direction: 1,
+      isSolid: true,
+    });
+  };
+
+  const addRollingSilkSpool = (z: number, phaseOffset: number, speed = 1.52) => {
+    const g = new THREE.Group();
+    const mat = garmentMats[Math.abs(Math.floor(z)) % garmentMats.length];
+    const orb = new THREE.Mesh(trackGeom(new THREE.SphereGeometry(1.06, 16, 14)), mat);
+    orb.castShadow = true;
+    const trim = new THREE.Mesh(trackGeom(new THREE.TorusGeometry(1.02, 0.11, 8, 16)), brassMat);
+    g.add(orb, trim);
+    const cx = getCenterX(z);
+    g.position.set(cx, 1.06, z);
+    group.add(g);
+
+    obstacles.push({
+      id: `wc_spool_${z}`,
+      kind: 'tomato',
+      mesh: g,
+      baseX: cx,
+      baseY: 1.06,
+      baseZ: z,
+      currentX: cx,
+      currentY: 1.06,
+      currentZ: z,
+      halfW: 1.02,
+      halfH: 1.0,
+      halfD: 1.02,
+      phaseOffset,
+      speed,
+      amplitude: 3.35,
+      direction: 1,
+      isSolid: true,
+    });
+  };
+
+  const addVelvetRoller = (z: number, phaseOffset: number) => {
+    const holder = new THREE.Group();
+    const rotor = new THREE.Group();
+    rotor.position.y = 0.85;
+    holder.add(rotor);
+    const roll = new THREE.Mesh(trackGeom(new THREE.CylinderGeometry(0.84, 0.84, 3.25, 16)), creamMat);
+    roll.rotation.z = Math.PI / 2;
+    roll.castShadow = true;
+    rotor.add(roll);
+    for (const side of [-1, 1] as const) {
+      const cap = new THREE.Mesh(trackGeom(new THREE.CylinderGeometry(0.92, 0.92, 0.34, 14)), brassMat);
+      cap.rotation.z = Math.PI / 2;
+      cap.position.x = side * 1.65;
+      rotor.add(cap);
+    }
+    const cx = getCenterX(z);
+    holder.position.set(cx, 0, z);
+    group.add(holder);
+
+    obstacles.push({
+      id: `wc_roller_${z}`,
+      kind: 'cheeseRoller',
+      mesh: holder,
+      baseX: cx,
+      baseY: 0.85,
+      baseZ: z,
+      currentX: cx,
+      currentY: 0.85,
+      currentZ: z,
+      halfW: 1.85,
+      halfH: 0.85,
+      halfD: 0.82,
+      phaseOffset,
+      speed: 1.22,
+      amplitude: 2.35,
+      direction: 1,
+      isSolid: true,
+      rotor,
+    });
+  };
+
+  const addScarfPendulum = (z: number, phaseOffset: number) => {
+    const cx = getCenterX(z);
+    const frame = new THREE.Group();
+    frame.position.set(cx, 0, z);
+    const beam = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(12.2, 0.5, 0.5)), brassMat);
+    beam.position.set(0, 6.0, 0);
+    frame.add(beam);
+
+    const pivot = new THREE.Group();
+    pivot.position.set(0, 5.2, 0);
+    frame.add(pivot);
+    const rod = new THREE.Mesh(trackGeom(new THREE.CylinderGeometry(0.12, 0.12, 4.1, 8)), brassMat);
+    rod.position.set(0, -2.05, 0);
+    const weight = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(1.55, 1.85, 0.48)), garmentMats[1]);
+    weight.position.set(0, -4.45, 0);
+    pivot.add(rod, weight);
+    group.add(frame);
+
+    obstacles.push({
+      id: `wc_pend_${z}`,
+      kind: 'hammer',
+      mesh: frame,
+      baseX: cx,
+      baseY: 0,
+      baseZ: z,
+      currentX: cx,
+      currentY: 0.75,
+      currentZ: z,
+      halfW: 1.05,
+      halfH: 1.05,
+      halfD: 0.9,
+      phaseOffset,
+      speed: 1.7,
+      amplitude: 0,
+      direction: 1,
+      isSolid: true,
+      pivot,
+    });
+  };
+
+  const addVelvetCarpetZone = (z: number, length = 22) => {
+    const cx = getCenterX(z);
+    const slab = new THREE.Mesh(
+      trackGeom(createCurvedRibbonGeometry(getCenterX, z + length * 0.5, z - length * 0.5, 10, W * 0.52, 0.08, 0, 1, 1)),
+      velvetMat,
+    );
+    slab.receiveShadow = true;
+    group.add(slab);
+
+    obstacles.push({
+      id: `wc_pile_${z}`,
+      kind: 'cheeseRiver',
+      mesh: slab,
+      baseX: cx,
+      baseY: 0.08,
+      baseZ: z,
+      currentX: cx,
+      currentY: 0.08,
+      currentZ: z,
+      halfW: W / 2,
+      halfH: 0.18,
+      halfD: length / 2,
+      phaseOffset: 0,
+      speed: 0,
+      amplitude: 0,
+      direction: 1,
+      isSolid: false,
+      statusLabel: 'ふかふかのカーペット！',
+    });
+
+    const lanePattern = [0, 2, 1];
+    for (let i = 0; i < 3; i++) {
+      const pLane = lanePattern[(Math.abs(Math.floor(z)) + i) % 3];
+      const pz = z + (i - 1) * (length * 0.3);
+      const px = getCenterX(pz) + COURSE_CONFIG.laneX[pLane];
+      const lid = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(2.85, 0.38, 5.2)), marbleMat);
+      lid.position.set(px, 0.68, pz);
+      lid.castShadow = true;
+      lid.receiveShadow = true;
+      group.add(lid);
+
+      obstacles.push({
+        id: `wc_lid_${z}_${i}`,
+        kind: 'platform',
+        mesh: lid,
+        baseX: px,
+        baseY: 0.68,
+        baseZ: pz,
+        currentX: px,
+        currentY: 0.68,
+        currentZ: pz,
+        halfW: 1.48,
+        halfH: 0.19,
+        halfD: 2.65,
+        phaseOffset: 0,
+        speed: 0,
+        amplitude: 0,
+        direction: 1,
+        isSolid: false,
+      });
+    }
+  };
+
+  const addBoutiqueConveyor = (lane: number, z: number, length = 16) => {
+    const beltMat = trackMat(
+      new THREE.MeshStandardMaterial({ map: textures.conveyorOutbound, roughness: 0.34, metalness: 0.14 }),
+    );
+    const belt = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(2.9, 0.14, length)), beltMat);
+    const x = getCenterX(z) + COURSE_CONFIG.laneX[lane];
+    belt.position.set(x, 0.07, z);
+    belt.receiveShadow = true;
+    belt.userData.isConveyorBelt = true;
+    group.add(belt);
+
+    obstacles.push({
+      id: `wc_conv_${z}_${lane}`,
+      kind: 'conveyor',
+      mesh: belt,
+      baseX: x,
+      baseY: 0.07,
+      baseZ: z,
+      currentX: x,
+      currentY: 0.07,
+      currentZ: z,
+      halfW: 1.45,
+      halfH: 0.15,
+      halfD: length / 2,
+      phaseOffset: 0,
+      speed: 0,
+      amplitude: 0,
+      direction: 1,
+      isSolid: false,
+      scrollMat: beltMat,
+    });
+  };
+
+  const addOttomanSpring = (lane: number, z: number) => {
+    const padGroup = new THREE.Group();
+    const base = new THREE.Mesh(trackGeom(new THREE.CylinderGeometry(1.02, 1.1, 0.28, 16)), brassMat);
+    base.position.y = 0.14;
+    const top = new THREE.Mesh(trackGeom(new THREE.CylinderGeometry(1.26, 1.2, 0.3, 18)), garmentMats[1]);
+    top.position.y = 0.4;
+    padGroup.add(base, top);
+    const x = getCenterX(z) + COURSE_CONFIG.laneX[lane];
+    padGroup.position.set(x, 0, z);
+    group.add(padGroup);
+
+    obstacles.push({
+      id: `wc_spring_${z}_${lane}`,
+      kind: 'spring',
+      mesh: padGroup,
+      baseX: x,
+      baseY: 0.25,
+      baseZ: z,
+      currentX: x,
+      currentY: 0.25,
+      currentZ: z,
+      halfW: 1.24,
+      halfH: 0.4,
+      halfD: 1.24,
+      phaseOffset: z * 0.2,
+      speed: 0,
+      amplitude: 0,
+      direction: 1,
+      isSolid: false,
+      extraParts: [top],
+    });
+  };
+
+  const addAirPurifierFan = (z: number, side: -1 | 1) => {
+    const cx = getCenterX(z);
+    const fanGroup = new THREE.Group();
+    const body = new THREE.Mesh(trackGeom(new THREE.CylinderGeometry(1.8, 1.5, 2.2, 16)), creamMat);
+    body.rotation.z = Math.PI / 2;
+    body.position.set(side * 6.5, 2.0, 0);
+    fanGroup.add(body);
+    const rotor = new THREE.Group();
+    rotor.position.set(side * 5.6, 2.0, 0);
+    fanGroup.add(rotor);
+    for (let b = 0; b < 4; b++) {
+      const blade = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(0.12, 1.45, 0.4)), brassMat);
+      blade.rotation.x = (b * Math.PI) / 2;
+      blade.position.y = Math.cos((b * Math.PI) / 2) * 0.72;
+      blade.position.z = Math.sin((b * Math.PI) / 2) * 0.72;
+      rotor.add(blade);
+    }
+    const streaks: THREE.Object3D[] = [];
+    const windMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xfff0d4, transparent: true, opacity: 0.6 }));
+    for (let w = 0; w < 3; w++) {
+      const streak = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(2.0, 0.08, 0.14)), windMat);
+      streak.position.set(0, 1.0 + w * 0.6, (w - 1) * 1.8);
+      fanGroup.add(streak);
+      streaks.push(streak);
+    }
+    fanGroup.position.set(cx, 0, z);
+    group.add(fanGroup);
+
+    obstacles.push({
+      id: `wc_fan_${z}`,
+      kind: 'fan',
+      mesh: fanGroup,
+      baseX: cx,
+      baseY: 1.5,
+      baseZ: z,
+      currentX: cx,
+      currentY: 1.5,
+      currentZ: z,
+      halfW: W / 2,
+      halfH: 2.5,
+      halfD: 4.5,
+      phaseOffset: 0,
+      speed: 1,
+      amplitude: 0,
+      direction: side === -1 ? 1 : -1,
+      isSolid: false,
+      rotor,
+      extraParts: streaks,
+      statusLabel: '空気清浄機の風！',
+    });
+  };
+
+  let zCursor = -42;
+  let segment = 0;
+  while (zCursor > -(L - 42)) {
+    const pattern = segment % 6;
+    switch (pattern) {
+      case 0:
+        addHatbox(segment % 3, zCursor);
+        addVelvetHanger((segment + 1) % 3, zCursor - 16);
+        addBoutiqueConveyor((segment + 2) % 3, zCursor - 34, 16);
+        zCursor -= 54;
+        break;
+      case 1:
+        addVelvetCarpetZone(zCursor - 10, 22);
+        addOttomanSpring(1, zCursor + 4);
+        zCursor -= 50;
+        break;
+      case 2:
+        addRollingSilkSpool(zCursor, segment * 1.3, 1.52);
+        addHatbox((segment + 2) % 3, zCursor - 22);
+        addOttomanSpring(segment % 3, zCursor - 36);
+        zCursor -= 52;
+        break;
+      case 3:
+        addScarfPendulum(zCursor, segment * 0.85);
+        addVelvetHanger(0, zCursor - 22);
+        addVelvetHanger(2, zCursor - 22);
+        zCursor -= 50;
+        break;
+      case 4:
+        addAirPurifierFan(zCursor - 6, segment % 2 === 0 ? -1 : 1);
+        addVelvetRoller(zCursor - 26, segment * 1.15);
+        zCursor -= 52;
+        break;
+      default:
+        addVelvetRoller(zCursor, segment * 0.7);
+        addVelvetCarpetZone(zCursor - 24, 20);
+        addHatbox((segment + 1) % 3, zCursor - 44);
+        zCursor -= 58;
+        break;
+    }
+    segment += 1;
+  }
+
+  const boostTex = createBoostPadTexture(false);
+  const boostTexReturn = createBoostPadTexture(true);
+  const boostMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: boostTex,
+      emissive: 0xffa014,
+      emissiveMap: boostTex,
+      emissiveIntensity: 0.58,
+      roughness: 0.35,
+      metalness: 0.2,
+    }),
+  );
+  boostMat.userData.outboundTex = boostTex;
+  boostMat.userData.returnTex = boostTexReturn;
+  const turboCheeseMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: textures.cheeseSkin,
+      color: 0xffd540,
+      emissive: 0xff9800,
+      emissiveIntensity: 0.24,
+      roughness: 0.42,
+    }),
+  );
+  for (let bz = -78; bz > -(L - 55); bz -= 100) {
+    const lane = Math.abs(Math.floor(bz / 100)) % 3;
+    const otherLane = (lane + 1) % 3;
+    addSpeedBoostPad(group, obstacles, boostMat, getCenterX(bz) + COURSE_CONFIG.laneX[lane], bz, 1.12, 2.55, `wc_boost_${bz}`);
+    addTurboCheesePickup(group, obstacles, turboCheeseMat, getCenterX(bz - 34) + COURSE_CONFIG.laneX[otherLane], bz - 34, `wc_tcheese_${bz}`, Math.abs(bz) * 0.05);
+  }
+
+  const startArch = createStartArch(textures);
+  startArch.position.set(getCenterX(-2), 0, -2);
+  group.add(startArch);
+
+  const dustParticles = createDustMotes(140, L + 20, 34);
+  group.add(dustParticles);
+
+  return {
+    group,
+    obstacles,
+    isUsingGLB: false,
+    stageId: 'walkincloset',
+    courseLength: L,
+    laneX: COURSE_CONFIG.laneX,
+    wallHalfWidth,
+    getCenterX,
+    startArch,
+    dustParticles,
+    dispose: () => {
+      dustParticles.geometry.dispose();
+      (dustParticles.material as THREE.Material).dispose();
+      boostTex.dispose();
+      boostTexReturn.dispose();
+      for (const d of disposables) d.dispose();
+    },
+  };
+}
+
+/**
+ * Shared helper for our 3 new giant mouse-scale courses (garden, aquarium, fireworks):
+ * builds the standard obstacle cadence cleanly with themed materials.
+ */
+function buildStandardThemedGimmicks(params: {
+  prefix: string;
+  group: THREE.Group;
+  obstacles: CourseObstacle[];
+  textures: ProceduralTextureSet;
+  length: number;
+  getCenterX: (z: number) => number;
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T;
+  trackMat: <T extends THREE.Material>(m: T) => T;
+  blockColors: number[];
+  blockLabel: string;
+  hurdleColor: number;
+  hurdleLabel: string;
+  rollerColor: number;
+  rollerLabel: string;
+  zoneColor: number;
+  zoneEmissive: number;
+  zoneLabel: string;
+  platformColor: number;
+  springColor: number;
+  fanColor: number;
+}): void {
+  const {
+    prefix,
+    group,
+    obstacles,
+    textures,
+    length: L,
+    getCenterX,
+    trackGeo,
+    trackMat,
+    blockColors,
+    blockLabel,
+    hurdleColor,
+    hurdleLabel,
+    rollerColor,
+    rollerLabel,
+    zoneColor,
+    zoneEmissive,
+    zoneLabel,
+    platformColor,
+    springColor,
+    fanColor,
+  } = params;
+
+  const blockMats = blockColors.map((c) =>
+    trackMat(new THREE.MeshStandardMaterial({ color: c, roughness: 0.56, metalness: 0.08 })),
+  );
+  const hurdleMat = trackMat(new THREE.MeshStandardMaterial({ color: hurdleColor, roughness: 0.42, metalness: 0.12 }));
+  const rollerMat = trackMat(new THREE.MeshStandardMaterial({ color: rollerColor, roughness: 0.34, metalness: 0.24 }));
+  const trimMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf7efe0, roughness: 0.45, metalness: 0.18 }));
+  const zoneMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: zoneColor,
+      emissive: zoneEmissive,
+      emissiveIntensity: 0.22,
+      roughness: 0.32,
+      transparent: true,
+      opacity: 0.86,
+    }),
+  );
+  const platformMat = trackMat(new THREE.MeshStandardMaterial({ color: platformColor, roughness: 0.55, metalness: 0.1 }));
+  const springMat = trackMat(new THREE.MeshStandardMaterial({ color: springColor, roughness: 0.28, metalness: 0.4 }));
+  const fanMat = trackMat(new THREE.MeshStandardMaterial({ color: fanColor, roughness: 0.35, metalness: 0.45 }));
+
+  const blockGeo = trackGeo(new THREE.BoxGeometry(2.35, 2.55, 2.35));
+  const hurdleGeo = trackGeo(new THREE.CylinderGeometry(0.45, 0.45, 3.0, 14));
+  hurdleGeo.rotateZ(Math.PI / 2);
+  const rollerGeo = trackGeo(new THREE.CylinderGeometry(0.85, 0.85, 10.6, 18));
+  rollerGeo.rotateZ(Math.PI / 2);
+  const springCoilGeo = trackGeo(new THREE.CylinderGeometry(1.15, 1.35, 0.55, 16));
+  const platGeo = trackGeo(new THREE.BoxGeometry(2.9, 0.48, 4.2));
+  const hammerPivotGeo = trackGeo(new THREE.CylinderGeometry(0.18, 0.18, 5.4, 10));
+  const hammerHeadGeo = trackGeo(new THREE.CylinderGeometry(0.85, 0.85, 2.4, 14));
+  hammerHeadGeo.rotateZ(Math.PI / 2);
+  const fanBladeGeo = trackGeo(new THREE.BoxGeometry(0.32, 3.6, 0.58));
+
+  const addBlock = (lane: number, z: number, idx: number) => {
+    const x = getCenterX(z) + COURSE_CONFIG.laneX[lane];
+    const m = new THREE.Mesh(blockGeo, blockMats[idx % blockMats.length]);
+    m.position.set(x, 1.28, z);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    group.add(m);
+    obstacles.push({
+      id: `${prefix}_blk_${Math.round(-z)}_${lane}`,
+      kind: 'toyBlock',
+      mesh: m,
+      baseX: x, baseY: 1.28, baseZ: z,
+      currentX: x, currentY: 1.28, currentZ: z,
+      halfW: 1.2, halfH: 1.28, halfD: 1.2,
+      phaseOffset: 0, speed: 0, amplitude: 0, direction: 1,
+      isSolid: true,
+      statusLabel: blockLabel,
+    });
+  };
+
+  const addHurdle = (lane: number, z: number) => {
+    const x = getCenterX(z) + COURSE_CONFIG.laneX[lane];
+    const h = new THREE.Group();
+    const bar = new THREE.Mesh(hurdleGeo, hurdleMat);
+    bar.position.y = 0.52;
+    bar.castShadow = true;
+    h.add(bar);
+    h.position.set(x, 0, z);
+    group.add(h);
+    obstacles.push({
+      id: `${prefix}_hrd_${Math.round(-z)}_${lane}`,
+      kind: 'spoon',
+      mesh: h,
+      baseX: x, baseY: 0.52, baseZ: z,
+      currentX: x, currentY: 0.52, currentZ: z,
+      halfW: 1.48, halfH: 0.56, halfD: 0.45,
+      phaseOffset: 0, speed: 0, amplitude: 0, direction: 1,
+      isSolid: true,
+      statusLabel: hurdleLabel,
+    });
+  };
+
+  const addRoller = (z: number, phase: number) => {
+    const cx = getCenterX(z);
+    const r = new THREE.Mesh(rollerGeo, rollerMat);
+    r.position.set(cx, 0.85, z);
+    r.castShadow = true;
+    group.add(r);
+    obstacles.push({
+      id: `${prefix}_rol_${Math.round(-z)}`,
+      kind: 'cheeseRoller',
+      mesh: r,
+      baseX: cx, baseY: 0.85, baseZ: z,
+      currentX: cx, currentY: 0.85, currentZ: z,
+      halfW: 5.2, halfH: 0.88, halfD: 0.85,
+      phaseOffset: phase, speed: 1.4, amplitude: 2.2, direction: 1,
+      isSolid: true,
+      statusLabel: rollerLabel,
+    });
+  };
+
+  const addPendulum = (z: number, phase: number) => {
+    const cx = getCenterX(z);
+    const pivot = new THREE.Group();
+    pivot.position.set(cx, 6.2, z);
+    const shaft = new THREE.Mesh(hammerPivotGeo, trimMat);
+    shaft.position.y = -2.7;
+    const head = new THREE.Mesh(hammerHeadGeo, hurdleMat);
+    head.position.y = -5.1;
+    head.castShadow = true;
+    pivot.add(shaft, head);
+    group.add(pivot);
+    obstacles.push({
+      id: `${prefix}_ham_${Math.round(-z)}`,
+      kind: 'hammer',
+      mesh: pivot,
+      baseX: cx, baseY: 1.1, baseZ: z,
+      currentX: cx, currentY: 1.1, currentZ: z,
+      halfW: 1.35, halfH: 1.15, halfD: 1.0,
+      phaseOffset: phase, speed: 1.65, amplitude: 3.4, direction: 1,
+      isSolid: true,
+      statusLabel: hurdleLabel,
+    });
+  };
+
+  const addSlowZone = (z: number, lenZ: number) => {
+    const cx = getCenterX(z);
+    const slab = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(10.8, 0.08, lenZ)), zoneMat);
+    slab.position.set(cx, 0.04, z);
+    slab.receiveShadow = true;
+    group.add(slab);
+    obstacles.push({
+      id: `${prefix}_zone_${Math.round(-z)}`,
+      kind: 'cheeseRiver',
+      mesh: slab,
+      baseX: cx, baseY: 0.04, baseZ: z,
+      currentX: cx, currentY: 0.04, currentZ: z,
+      halfW: 5.4, halfH: 0.35, halfD: lenZ * 0.5,
+      phaseOffset: 0, speed: 0, amplitude: 0, direction: 1,
+      isSolid: false,
+      statusLabel: zoneLabel,
+    });
+    for (let k = -1; k <= 1; k++) {
+      const pz = z + k * (lenZ * 0.28);
+      const lane = (k + 3) % 3;
+      const px = getCenterX(pz) + COURSE_CONFIG.laneX[lane];
+      const plat = new THREE.Mesh(platGeo, platformMat);
+      plat.position.set(px, 0.32, pz);
+      plat.receiveShadow = true;
+      group.add(plat);
+      obstacles.push({
+        id: `${prefix}_plat_${Math.round(-pz)}_${lane}`,
+        kind: 'platform',
+        mesh: plat,
+        baseX: px, baseY: 0.56, baseZ: pz,
+        currentX: px, currentY: 0.56, currentZ: pz,
+        halfW: 1.48, halfH: 0.35, halfD: 2.1,
+        phaseOffset: 0, speed: 0, amplitude: 0, direction: 1,
+        isSolid: false,
+      });
+    }
+  };
+
+  const addConveyor = (z: number, lenZ: number) => {
+    const cx = getCenterX(z);
+    const mat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: textures.conveyorOutbound,
+        roughness: 0.55,
+        metalness: 0.2,
+      }),
+    );
+    const belt = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.6, 0.14, lenZ)), mat);
+    belt.position.set(cx, 0.07, z);
+    belt.userData.isConveyorBelt = true;
+    group.add(belt);
+    obstacles.push({
+      id: `${prefix}_conv_${Math.round(-z)}`,
+      kind: 'conveyor',
+      mesh: belt,
+      baseX: cx, baseY: 0.07, baseZ: z,
+      currentX: cx, currentY: 0.07, currentZ: z,
+      halfW: 2.8, halfH: 0.3, halfD: lenZ * 0.5,
+      phaseOffset: 0, speed: 1.0, amplitude: 0, direction: 1,
+      isSolid: false,
+      scrollMat: mat,
+    });
+  };
+
+  const addSpring = (lane: number, z: number) => {
+    const x = getCenterX(z) + COURSE_CONFIG.laneX[lane];
+    const sp = new THREE.Mesh(springCoilGeo, springMat);
+    sp.position.set(x, 0.28, z);
+    group.add(sp);
+    obstacles.push({
+      id: `${prefix}_spr_${Math.round(-z)}_${lane}`,
+      kind: 'spring',
+      mesh: sp,
+      baseX: x, baseY: 0.28, baseZ: z,
+      currentX: x, currentY: 0.28, currentZ: z,
+      halfW: 1.25, halfH: 0.45, halfD: 1.25,
+      phaseOffset: 0, speed: 0, amplitude: 0, direction: 1,
+      isSolid: false,
+    });
+  };
+
+  const addFan = (z: number, side: -1 | 1) => {
+    const cx = getCenterX(z);
+    const fanGroup = new THREE.Group();
+    const housing = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(2.1, 2.1, 0.9, 16)), fanMat);
+    housing.rotation.z = Math.PI / 2;
+    const blade = new THREE.Mesh(fanBladeGeo, trimMat);
+    blade.position.x = -side * 0.52;
+    fanGroup.add(housing, blade);
+    fanGroup.position.set(cx + side * 5.8, 2.1, z);
+    group.add(fanGroup);
+    obstacles.push({
+      id: `${prefix}_fan_${Math.round(-z)}`,
+      kind: 'fan',
+      mesh: fanGroup,
+      baseX: cx + side * 5.8, baseY: 2.1, baseZ: z,
+      currentX: cx + side * 5.8, currentY: 2.1, currentZ: z,
+      halfW: 5.5, halfH: 2.6, halfD: 4.5,
+      phaseOffset: 0, speed: 8, amplitude: 0, direction: -side as -1 | 1,
+      isSolid: false,
+      rotor: blade,
+    });
+  };
+
+  let zCursor = -38;
+  let seg = 0;
+  while (zCursor > -(L - 52)) {
+    switch (seg % 6) {
+      case 0:
+        addBlock(seg % 3, zCursor, seg);
+        addHurdle((seg + 1) % 3, zCursor - 18);
+        addBlock((seg + 2) % 3, zCursor - 36, seg + 1);
+        zCursor -= 54;
+        break;
+      case 1:
+        addSlowZone(zCursor - 12, 22);
+        addSpring(seg % 3, zCursor - 34);
+        zCursor -= 56;
+        break;
+      case 2:
+        addRoller(zCursor, seg * 0.9);
+        addConveyor(zCursor - 24, 22);
+        zCursor -= 54;
+        break;
+      case 3:
+        addPendulum(zCursor, seg * 1.1);
+        addBlock(seg % 3, zCursor - 22, seg);
+        addHurdle((seg + 2) % 3, zCursor - 36);
+        zCursor -= 56;
+        break;
+      case 4:
+        addFan(zCursor, seg % 2 === 0 ? -1 : 1);
+        addRoller(zCursor - 24, seg * 1.25);
+        zCursor -= 52;
+        break;
+      default:
+        addConveyor(zCursor, 20);
+        addPendulum(zCursor - 24, seg * 0.7);
+        addBlock((seg + 1) % 3, zCursor - 40, seg);
+        zCursor -= 58;
+        break;
+    }
+    seg += 1;
+  }
+
+  const boostTex = createBoostPadTexture(false);
+  const boostTexReturn = createBoostPadTexture(true);
+  const boostMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: boostTex,
+      emissive: 0xffa014,
+      emissiveMap: boostTex,
+      emissiveIntensity: 0.62,
+      roughness: 0.32,
+      metalness: 0.2,
+    }),
+  );
+  boostMat.userData.outboundTex = boostTex;
+  boostMat.userData.returnTex = boostTexReturn;
+  const turboCheeseMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: textures.cheeseSkin,
+      color: 0xffd540,
+      emissive: 0xff9800,
+      emissiveIntensity: 0.28,
+      roughness: 0.4,
+    }),
+  );
+  for (let bz = -76; bz > -(L - 55); bz -= 100) {
+    const lane = Math.abs(Math.floor(bz / 100)) % 3;
+    const otherLane = (lane + 1) % 3;
+    addSpeedBoostPad(group, obstacles, boostMat, getCenterX(bz) + COURSE_CONFIG.laneX[lane], bz, 1.12, 2.55, `${prefix}_boost_${bz}`);
+    addTurboCheesePickup(group, obstacles, turboCheeseMat, getCenterX(bz - 34) + COURSE_CONFIG.laneX[otherLane], bz - 34, `${prefix}_tcheese_${bz}`, Math.abs(bz) * 0.05);
+  }
+}
+
+/** Stage 22: Giant Botanical Garden & Flower Beds (観葉植物と花壇) */
+function buildProceduralGarden(
+  group: THREE.Group,
+  obstacles: CourseObstacle[],
+  textures: ProceduralTextureSet,
+): BuiltCourse {
+  const L = COURSE_CONFIG.length;
+  const W = COURSE_CONFIG.width;
+  const wallHalfWidth = COURSE_CONFIG.wallHalfWidth;
+  const disposables: { dispose: () => void }[] = [];
+  const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+    disposables.push(g);
+    return g;
+  };
+  const trackMat = <T extends THREE.Material>(m: T): T => {
+    disposables.push(m);
+    return m;
+  };
+  const getCenterX = (z: number) => Math.sin(-z * 0.014) * 1.4;
+
+  // Warm stone garden path & lush moss border
+  const floorMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x8f7658,
+      map: textures.pbr.bundles.marble.map,
+      roughness: 0.86,
+      metalness: 0.03,
+    }),
+  );
+  const pathMesh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(W + 3.2, 0.5, L + 90)), floorMat);
+  pathMesh.position.set(0, -0.25, -L / 2);
+  pathMesh.receiveShadow = true;
+  group.add(pathMesh);
+
+  // Giant grass lawn banks beyond the stone borders
+  const lawnMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x4b8742, roughness: 0.92 }));
+  const brickMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xc46d45, roughness: 0.78 }));
+  const soilMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x4a3424, roughness: 0.95 }));
+  const potMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xb85832, roughness: 0.74 }));
+  const stemMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b7d39, roughness: 0.72 }));
+  const leafMats = [
+    trackMat(new THREE.MeshStandardMaterial({ color: 0x2f7d3a, roughness: 0.62, side: THREE.DoubleSide })),
+    trackMat(new THREE.MeshStandardMaterial({ color: 0x489c42, roughness: 0.58, side: THREE.DoubleSide })),
+  ];
+  const petalColors = [0xff6b8b, 0xffd147, 0xff8c42, 0xc084fc, 0xfff5e6];
+  const petalMats = petalColors.map((c) =>
+    trackMat(new THREE.MeshStandardMaterial({ color: c, roughness: 0.45, emissive: c, emissiveIntensity: 0.08 })),
+  );
+  const centerMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.6 }));
+
+  const lawnGeo = trackGeo(new THREE.PlaneGeometry(54, L + 120));
+  lawnGeo.rotateX(-Math.PI / 2);
+  for (const side of [-1, 1] as const) {
+    const lawn = new THREE.Mesh(lawnGeo, lawnMat);
+    lawn.position.set(side * (wallHalfWidth + 28), -0.08, -L / 2);
+    lawn.receiveShadow = true;
+    group.add(lawn);
+  }
+
+  const curbGeo = trackGeo(new THREE.BoxGeometry(1.1, 1.35, 3.8));
+  const potGeo = trackGeo(new THREE.CylinderGeometry(3.8, 2.7, 7.6, 16));
+  const potRimGeo = trackGeo(new THREE.CylinderGeometry(4.2, 4.0, 1.1, 16));
+  const stemGeo = trackGeo(new THREE.CylinderGeometry(0.42, 0.56, 16, 10));
+  const leafGeo = trackGeo(new THREE.PlaneGeometry(6.8, 12.2));
+  const petalGeo = trackGeo(new THREE.SphereGeometry(2.1, 10, 8));
+  petalGeo.scale(0.85, 0.25, 1.65);
+
+  for (let z = -10; z > -(L + 10); z -= 20) {
+    const cx = getCenterX(z);
+    for (const side of [-1, 1] as const) {
+      // Terracotta flower-bed brick edging
+      const curb = new THREE.Mesh(curbGeo, brickMat);
+      curb.position.set(cx + side * (wallHalfWidth + 0.9), 0.65, z);
+      curb.receiveShadow = true;
+      group.add(curb);
+    }
+    // Towering houseplants & giant flowers rising 20–28m overhead
+    if (Math.abs(Math.round(z)) % 40 === 10) {
+      for (const side of [-1, 1] as const) {
+        const px = cx + side * (wallHalfWidth + 6.2);
+        const pot = new THREE.Group();
+        const body = new THREE.Mesh(potGeo, potMat);
+        body.position.y = 3.8;
+        const rim = new THREE.Mesh(potRimGeo, potMat);
+        rim.position.y = 7.7;
+        const soil = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(3.6, 14)), soilMat);
+        soil.rotation.x = -Math.PI / 2;
+        soil.position.y = 7.9;
+        pot.add(body, rim, soil);
+        // Giant fanning monstera / fern leaves leaning over the course
+        for (let l = 0; l < 5; l++) {
+          const leaf = new THREE.Mesh(leafGeo, leafMats[l % leafMats.length]);
+          const ang = (l / 5) * Math.PI * 2;
+          leaf.position.set(Math.cos(ang) * 2.1, 14.5 + (l % 2) * 3.0, Math.sin(ang) * 2.1);
+          leaf.rotation.set(-0.68, ang, 0.25 * side);
+          pot.add(leaf);
+        }
+        pot.position.set(px, 0, z);
+        group.add(pot);
+      }
+    } else {
+      for (const side of [-1, 1] as const) {
+        const fx = cx + side * (wallHalfWidth + 5.0);
+        const fGroup = new THREE.Group();
+        const stem = new THREE.Mesh(stemGeo, stemMat);
+        stem.position.y = 8;
+        const bloom = new THREE.Group();
+        bloom.position.set(0, 16.4, 0);
+        bloom.rotation.z = side * 0.45;
+        bloom.rotation.x = 0.22;
+        const pm = petalMats[Math.abs(Math.round(z) + side) % petalMats.length];
+        for (let p = 0; p < 6; p++) {
+          const pet = new THREE.Mesh(petalGeo, pm);
+          const a = (p / 6) * Math.PI * 2;
+          pet.position.set(Math.cos(a) * 2.4, 0, Math.sin(a) * 2.4);
+          pet.rotation.y = -a + Math.PI / 2;
+          bloom.add(pet);
+        }
+        const core = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(1.55, 12, 10)), centerMat);
+        bloom.add(core);
+        fGroup.add(stem, bloom);
+        fGroup.position.set(fx, 0, z);
+        group.add(fGroup);
+      }
+    }
+  }
+
+  // Towering overhead greenhouse/pergola arches
+  const archMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x7c5738, roughness: 0.78 }));
+  const archGeo = trackGeo(new THREE.BoxGeometry(W + 14, 1.0, 1.8));
+  for (let z = -60; z > -L; z -= 95) {
+    const beam = new THREE.Mesh(archGeo, archMat);
+    beam.position.set(getCenterX(z), 24.5, z);
+    group.add(beam);
+  }
+
+  buildStandardThemedGimmicks({
+    prefix: 'garden',
+    group,
+    obstacles,
+    textures,
+    length: L,
+    getCenterX,
+    trackGeo,
+    trackMat,
+    blockColors: [0xc46741, 0x5d9c51, 0xf2b749],
+    blockLabel: '植木鉢ブロック！',
+    hurdleColor: 0x6ea64e,
+    hurdleLabel: '園芸ホース！',
+    rollerColor: 0xb87644,
+    rollerLabel: '丸太ローラー！',
+    zoneColor: 0x4f7848,
+    zoneEmissive: 0x20401e,
+    zoneLabel: 'ぬかるみ花壇！',
+    platformColor: 0xd9c7ad,
+    springColor: 0xf472b6,
+    fanColor: 0x6c9c70,
+  });
+
+  const startArch = createStartArch(textures);
+  startArch.position.set(getCenterX(-2), 0, -2);
+  group.add(startArch);
+
+  const dustParticles = createDustMotes(150, L + 20, 26);
+  group.add(dustParticles);
+
+  return {
+    group,
+    obstacles,
+    isUsingGLB: false,
+    stageId: 'garden',
+    courseLength: L,
+    laneX: COURSE_CONFIG.laneX,
+    wallHalfWidth,
+    getCenterX,
+    startArch,
+    dustParticles,
+    dispose: () => {
+      dustParticles.geometry.dispose();
+      (dustParticles.material as THREE.Material).dispose();
+      for (const d of disposables) d.dispose();
+    },
+  };
+}
+
+/** Stage 23: Giant Aquarium Tunnel (水族館) — glowing glass arch, coral reefs & swimming fish! */
+function buildProceduralAquarium(
+  group: THREE.Group,
+  obstacles: CourseObstacle[],
+  textures: ProceduralTextureSet,
+): BuiltCourse {
+  const L = COURSE_CONFIG.length;
+  const W = COURSE_CONFIG.width;
+  const wallHalfWidth = COURSE_CONFIG.wallHalfWidth;
+  const disposables: { dispose: () => void }[] = [];
+  const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+    disposables.push(g);
+    return g;
+  };
+  const trackMat = <T extends THREE.Material>(m: T): T => {
+    disposables.push(m);
+    return m;
+  };
+  const getCenterX = (z: number) => Math.sin(-z * 0.012) * 1.15;
+
+  // Shimmering aqua-glass deck
+  const floorMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x1e5c82,
+      emissive: 0x0a304d,
+      emissiveIntensity: 0.35,
+      roughness: 0.22,
+      metalness: 0.35,
+    }),
+  );
+  const floorMesh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(W + 3, 0.5, L + 90)), floorMat);
+  floorMesh.position.set(0, -0.25, -L / 2);
+  floorMesh.receiveShadow = true;
+  group.add(floorMesh);
+
+  // Luminous translucent arched glass tunnel enveloping the whole run
+  const glassMat = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      color: 0x5ad2f5,
+      emissive: 0x105b85,
+      emissiveIntensity: 0.28,
+      roughness: 0.12,
+      metalness: 0.08,
+      transparent: true,
+      opacity: 0.24,
+      side: THREE.BackSide,
+    }),
+  );
+  const ribMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x2a4d66, roughness: 0.35, metalness: 0.72 }));
+  const neonEdgeMat = trackMat(new THREE.MeshBasicMaterial({ color: 0x62f0ff }));
+  const coralColors = [0xff6f91, 0xff9f68, 0x7c6cf0, 0x3ed9c2];
+  const coralMats = coralColors.map((c) =>
+    trackMat(new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.22, roughness: 0.5 })),
+  );
+
+  const archRibGeo = trackGeo(new THREE.TorusGeometry(13.8, 0.42, 8, 28, Math.PI));
+  const tubeGeo = trackGeo(new THREE.CylinderGeometry(14.0, 14.0, L + 80, 24, 1, true, 0, Math.PI));
+  tubeGeo.rotateZ(Math.PI / 2);
+  tubeGeo.rotateY(Math.PI / 2);
+  const tunnel = new THREE.Mesh(tubeGeo, glassMat);
+  tunnel.position.set(0, 0.2, -L / 2);
+  group.add(tunnel);
+
+  for (let side of [-1, 1] as const) {
+    const strip = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.24, 0.18, L + 60)), neonEdgeMat);
+    strip.position.set(side * (wallHalfWidth + 0.55), 0.14, -L / 2);
+    group.add(strip);
+  }
+
+  for (let z = -14; z > -L; z -= 36) {
+    const rib = new THREE.Mesh(archRibGeo, ribMat);
+    rib.position.set(getCenterX(z), 0, z);
+    group.add(rib);
+  }
+
+  // Animated swimming glowing fish & jellyfish silhouettes cruising outside the glass walls!
+  interface Swimmer {
+    mesh: THREE.Group;
+    side: -1 | 1;
+    baseY: number;
+    baseX: number;
+    zOffset: number;
+    speed: number;
+    phase: number;
+  }
+  const swimmers: Swimmer[] = [];
+  const fishBodyGeo = trackGeo(new THREE.SphereGeometry(1.15, 10, 8));
+  fishBodyGeo.scale(0.45, 0.85, 1.9);
+  const fishTailGeo = trackGeo(new THREE.ConeGeometry(0.9, 1.5, 6));
+  fishTailGeo.rotateX(Math.PI / 2);
+  const fishColors = [0xffd166, 0x4cc9f0, 0xff7aa2, 0x80ffdb, 0xff9f1c];
+  const fishMats = fishColors.map((c) =>
+    trackMat(new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9 })),
+  );
+  const coralGeo = trackGeo(new THREE.DodecahedronGeometry(2.6, 0));
+
+  for (let z = -22; z > -L; z -= 26) {
+    const side = (Math.abs(Math.round(z / 26)) % 2 === 0 ? -1 : 1) as -1 | 1;
+    // Coral reef clump outside tank glass
+    const coral = new THREE.Mesh(coralGeo, coralMats[Math.abs(Math.round(z)) % coralMats.length]);
+    coral.position.set(side * (wallHalfWidth + 6.5), 2.2, z);
+    coral.scale.set(1.2, 2.2, 1.1);
+    group.add(coral);
+
+    // Swimming fish high & low around the tunnel
+    const fish = new THREE.Group();
+    const fm = fishMats[Math.abs(Math.round(z / 13)) % fishMats.length];
+    const body = new THREE.Mesh(fishBodyGeo, fm);
+    const tail = new THREE.Mesh(fishTailGeo, fm);
+    tail.position.z = 2.0;
+    fish.add(body, tail);
+    const scale = 0.85 + (Math.abs(Math.sin(z)) * 1.15);
+    fish.scale.setScalar(scale);
+    const baseY = 4.5 + Math.abs(Math.cos(z * 0.13)) * 11.5;
+    const baseX = side * (wallHalfWidth + 4.4 + Math.abs(Math.sin(z * 0.09)) * 4.5);
+    fish.position.set(baseX, baseY, z);
+    group.add(fish);
+    swimmers.push({
+      mesh: fish,
+      side,
+      baseY,
+      baseX,
+      zOffset: z,
+      speed: 2.0 + Math.abs(Math.sin(z)) * 2.5,
+      phase: z * 0.1,
+    });
+  }
+
+  buildStandardThemedGimmicks({
+    prefix: 'aqua',
+    group,
+    obstacles,
+    textures,
+    length: L,
+    getCenterX,
+    trackGeo,
+    trackMat,
+    blockColors: [0x249ec4, 0x3ec2bd, 0xe87d99],
+    blockLabel: 'サンゴブロック！',
+    hurdleColor: 0x5ae2ff,
+    hurdleLabel: 'ガラスパイプ！',
+    rollerColor: 0x2ec4b6,
+    rollerLabel: 'アクアローラー！',
+    zoneColor: 0x168aad,
+    zoneEmissive: 0x0b5269,
+    zoneLabel: '深い水たまり！',
+    platformColor: 0x9de8f7,
+    springColor: 0xffd166,
+    fanColor: 0x38bdf8,
+  });
+
+  const startArch = createStartArch(textures);
+  startArch.position.set(getCenterX(-2), 0, -2);
+  group.add(startArch);
+
+  const dustParticles = createDustMotes(180, L + 20, 22);
+  group.add(dustParticles);
+
+  let animClock = 0;
+  const updateStageEffects = (dt: number): void => {
+    animClock += dt;
+    for (const sw of swimmers) {
+      sw.mesh.position.y = sw.baseY + Math.sin(animClock * 1.4 + sw.phase) * 1.35;
+      sw.mesh.position.z = sw.zOffset + Math.sin(animClock * 0.35 * sw.speed + sw.phase) * 7.5;
+      sw.mesh.rotation.y = Math.sin(animClock * 4.5 + sw.phase) * 0.12;
+    }
+  };
+
+  return {
+    group,
+    obstacles,
+    isUsingGLB: false,
+    stageId: 'aquarium',
+    courseLength: L,
+    laneX: COURSE_CONFIG.laneX,
+    wallHalfWidth,
+    getCenterX,
+    startArch,
+    dustParticles,
+    updateStageEffects,
+    dispose: () => {
+      dustParticles.geometry.dispose();
+      (dustParticles.material as THREE.Material).dispose();
+      for (const d of disposables) d.dispose();
+    },
+  };
+}
+
+/**
+ * Stage 24: Night Sky Fireworks Festival (花火) —
+ * Dazzling fireworks launch and burst continuously on BOTH sides against a starry night sky!
+ */
+function buildProceduralFireworks(
+  group: THREE.Group,
+  obstacles: CourseObstacle[],
+  textures: ProceduralTextureSet,
+): BuiltCourse {
+  const L = COURSE_CONFIG.length;
+  const W = COURSE_CONFIG.width;
+  const wallHalfWidth = COURSE_CONFIG.wallHalfWidth;
+  const disposables: { dispose: () => void }[] = [];
+  const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+    disposables.push(g);
+    return g;
+  };
+  const trackMat = <T extends THREE.Material>(m: T): T => {
+    disposables.push(m);
+    return m;
+  };
+  const getCenterX = (z: number) => Math.sin(-z * 0.01) * 0.9;
+
+  // Sleek dark lakeside pier deck reflecting glowing lanterns
+  const floorMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x201d36,
+      roughness: 0.34,
+      metalness: 0.28,
+    }),
+  );
+  const deck = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(W + 3, 0.5, L + 90)), floorMat);
+  deck.position.set(0, -0.25, -L / 2);
+  deck.receiveShadow = true;
+  group.add(deck);
+
+  // Glowing golden side rails & festival lanterns lining both edges
+  const goldRailMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xffcf5c }));
+  const tubeMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3a2e42, roughness: 0.52, metalness: 0.45 }));
+  const lanternPalette = [0xff4d6d, 0xffbe0b, 0x38bdf8, 0xc084fc];
+  const lanternMats = lanternPalette.map((c) => trackMat(new THREE.MeshBasicMaterial({ color: c })));
+
+  for (const side of [-1, 1] as const) {
+    const rail = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.24, 0.16, L + 60)), goldRailMat);
+    rail.position.set(side * (wallHalfWidth + 0.5), 0.12, -L / 2);
+    group.add(rail);
+  }
+
+  const postGeo = trackGeo(new THREE.CylinderGeometry(0.32, 0.38, 6.2, 8));
+  const lanternGeo = trackGeo(new THREE.SphereGeometry(0.95, 10, 8));
+  const launchTubeGeo = trackGeo(new THREE.CylinderGeometry(0.95, 1.1, 4.6, 12));
+  for (let z = -12; z > -L; z -= 26) {
+    const cx = getCenterX(z);
+    for (const side of [-1, 1] as const) {
+      const px = cx + side * (wallHalfWidth + 1.85);
+      const post = new THREE.Mesh(postGeo, tubeMat);
+      post.position.set(px, 3.1, z);
+      const orb = new THREE.Mesh(lanternGeo, lanternMats[Math.abs(Math.round(z) + side) % lanternMats.length]);
+      orb.position.set(px, 6.6, z);
+      group.add(post, orb);
+
+      // Giant mortar launch tube standing outside each edge
+      if (Math.abs(Math.round(z)) % 52 === 12) {
+        const mortar = new THREE.Mesh(launchTubeGeo, tubeMat);
+        mortar.position.set(cx + side * (wallHalfWidth + 9.5), 2.3, z);
+        group.add(mortar);
+      }
+    }
+  }
+
+  // Deep starry night sky field flanking & arching overhead
+  const starGeo = trackGeo(new THREE.BufferGeometry());
+  const starCount = 520;
+  const starPos = new Float32Array(starCount * 3);
+  for (let i = 0; i < starCount; i++) {
+    const ang = (Math.random() - 0.5) * Math.PI * 0.92;
+    const rad = 42 + Math.random() * 28;
+    starPos[i * 3] = Math.sin(ang) * rad;
+    starPos[i * 3 + 1] = 16 + Math.cos(ang) * rad * 0.72;
+    starPos[i * 3 + 2] = -Math.random() * (L + 80);
+  }
+  starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+  const starMat = trackMat(new THREE.PointsMaterial({ color: 0xfff6d8, size: 0.72, sizeAttenuation: true }));
+  group.add(new THREE.Points(starGeo, starMat));
+
+  // === DAZZLING DUAL-SIDE LIVE FIREWORKS SYSTEM ===
+  // Uses additive-blended radial burst shells + rising rockets placed ahead on BOTH sides of the player!
+  const SPARKS_PER_BURST = 32;
+  const BURST_SLOTS = 8; // 4 on left, 4 on right alternating continuously
+  interface FireworkShell {
+    root: THREE.Group;
+    rocket: THREE.Mesh;
+    flash: THREE.Mesh;
+    sparks: THREE.Points;
+    sparkVel: Float32Array;
+    sparkPos: Float32Array;
+    sparkMat: THREE.PointsMaterial;
+    flashMat: THREE.MeshBasicMaterial;
+    rocketMat: THREE.MeshBasicMaterial;
+    side: -1 | 1;
+    phase: 'launch' | 'burst';
+    timer: number;
+    launchDur: number;
+    burstDur: number;
+    targetX: number;
+    targetY: number;
+    targetZ: number;
+    color: THREE.Color;
+  }
+
+  const fwPalette = [
+    new THREE.Color(0xff4d6d), // vivid rose red
+    new THREE.Color(0xffd23f), // golden chrysanthemum
+    new THREE.Color(0x38bdf8), // electric cyan
+    new THREE.Color(0xc084fc), // royal violet
+    new THREE.Color(0x4ade80), // emerald sparkle
+    new THREE.Color(0xff9f43), // warm orange
+    new THREE.Color(0xff77d9), // neon sakura pink
+    new THREE.Color(0xfff5c0), // pure silver-gold
+  ];
+
+  const rocketGeo = trackGeo(new THREE.CylinderGeometry(0.16, 0.28, 2.4, 8));
+  const flashGeo = trackGeo(new THREE.SphereGeometry(2.6, 12, 10));
+  const shells: FireworkShell[] = [];
+
+  for (let s = 0; s < BURST_SLOTS; s++) {
+    const side = (s % 2 === 0 ? -1 : 1) as -1 | 1;
+    const root = new THREE.Group();
+    const color = fwPalette[s % fwPalette.length];
+
+    const rocketMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xfff3b0,
+        transparent: true,
+        opacity: 0.95,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    const rocket = new THREE.Mesh(rocketGeo, rocketMat);
+    root.add(rocket);
+
+    const flashMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: color.clone(),
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    const flash = new THREE.Mesh(flashGeo, flashMat);
+    root.add(flash);
+
+    const sparkPos = new Float32Array(SPARKS_PER_BURST * 3);
+    const sparkVel = new Float32Array(SPARKS_PER_BURST * 3);
+    const sGeo = trackGeo(new THREE.BufferGeometry());
+    sGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
+    const sparkMat = trackMat(
+      new THREE.PointsMaterial({
+        color: color.clone(),
+        size: 1.55,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        sizeAttenuation: true,
+      }),
+    );
+    const sparks = new THREE.Points(sGeo, sparkMat);
+    root.add(sparks);
+
+    group.add(root);
+    shells.push({
+      root,
+      rocket,
+      flash,
+      sparks,
+      sparkVel,
+      sparkPos,
+      sparkMat,
+      flashMat,
+      rocketMat,
+      side,
+      phase: 'launch',
+      // Stagger starts so the night sky is already bursting brightly on frame 1!
+      timer: (s / BURST_SLOTS) * 1.15,
+      launchDur: 0.65,
+      burstDur: 1.55,
+      targetX: side * (16 + (s % 3) * 4),
+      targetY: 20 + (s % 4) * 3.5,
+      targetZ: -46 - s * 14,
+      color: color.clone(),
+    });
+  }
+
+  let fwColorIdx = 0;
+  const resetShell = (sh: FireworkShell, playerZ: number, isReturn: boolean) => {
+    const dir = isReturn ? 1 : -1;
+    sh.phase = 'launch';
+    sh.timer = 0;
+    sh.launchDur = 0.55 + Math.random() * 0.28;
+    sh.burstDur = 1.45 + Math.random() * 0.45;
+    sh.targetX = getCenterX(playerZ) + sh.side * (14 + Math.random() * 11);
+    sh.targetY = 17 + Math.random() * 13;
+    sh.targetZ = playerZ + dir * (38 + Math.random() * 48);
+    sh.color.copy(fwPalette[fwColorIdx % fwPalette.length]);
+    fwColorIdx += 1;
+    sh.sparkMat.color.copy(sh.color);
+    sh.flashMat.color.copy(sh.color);
+    sh.rocket.visible = true;
+    sh.sparks.visible = false;
+    sh.flash.visible = false;
+    sh.sparkMat.opacity = 0;
+    sh.flashMat.opacity = 0;
+
+    // Seed spherical chrysanthemum burst velocities
+    const speedBase = 9.5 + Math.random() * 4.5;
+    for (let i = 0; i < SPARKS_PER_BURST; i++) {
+      const phi = Math.acos(1 - (2 * (i + 0.5)) / SPARKS_PER_BURST);
+      const theta = Math.PI * (1 + Math.sqrt(5)) * i;
+      const spd = speedBase * (0.76 + Math.random() * 0.36);
+      sh.sparkPos[i * 3] = 0;
+      sh.sparkPos[i * 3 + 1] = 0;
+      sh.sparkPos[i * 3 + 2] = 0;
+      sh.sparkVel[i * 3] = Math.sin(phi) * Math.cos(theta) * spd;
+      sh.sparkVel[i * 3 + 1] = Math.cos(phi) * spd;
+      sh.sparkVel[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * spd;
+    }
+    (sh.sparks.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+  };
+
+  // Trigger half the shells right away into mid-burst for instant dramatic skyline
+  shells.forEach((sh, i) => {
+    resetShell(sh, -20, false);
+    if (i % 2 === 1) {
+      sh.phase = 'burst';
+      sh.timer = 0.25 + (i * 0.12);
+      sh.rocket.visible = false;
+      sh.sparks.visible = true;
+      sh.flash.visible = true;
+      sh.root.position.set(sh.targetX, sh.targetY, sh.targetZ);
+    }
+  });
+
+  buildStandardThemedGimmicks({
+    prefix: 'fw',
+    group,
+    obstacles,
+    textures,
+    length: L,
+    getCenterX,
+    trackGeo,
+    trackMat,
+    blockColors: [0xff4d6d, 0xffbe0b, 0x38bdf8],
+    blockLabel: '花火筒ブロック！',
+    hurdleColor: 0xffd166,
+    hurdleLabel: '金のリボンバー！',
+    rollerColor: 0xc084fc,
+    rollerLabel: '光のローラー！',
+    zoneColor: 0x33205e,
+    zoneEmissive: 0x1d123b,
+    zoneLabel: 'スモークゾーン！',
+    platformColor: 0xffd56b,
+    springColor: 0xff5c8a,
+    fanColor: 0x62d8ff,
+  });
+
+  const startArch = createStartArch(textures);
+  startArch.position.set(getCenterX(-2), 0, -2);
+  group.add(startArch);
+
+  const dustParticles = createDustMotes(160, L + 20, 28);
+  group.add(dustParticles);
+
+  const updateStageEffects = (
+    dt: number,
+    isReturn: boolean,
+    _playerDistRatio: number,
+    playerZ: number,
+    _isClear: boolean,
+    onBurst?: () => void,
+  ): void => {
+    for (const sh of shells) {
+      sh.timer += dt;
+      if (sh.phase === 'launch') {
+        const t = Math.min(1, sh.timer / sh.launchDur);
+        sh.root.position.set(sh.targetX, 1.5 + (sh.targetY - 1.5) * Math.pow(t, 0.72), sh.targetZ);
+        sh.rocketMat.opacity = 1 - t * 0.25;
+        if (t >= 1) {
+          sh.phase = 'burst';
+          sh.timer = 0;
+          sh.rocket.visible = false;
+          sh.sparks.visible = true;
+          sh.flash.visible = true;
+          sh.flash.scale.setScalar(1.0);
+          sh.flashMat.opacity = 0.95;
+          sh.sparkMat.opacity = 1.0;
+          onBurst?.();
+        }
+      } else {
+        const t = sh.timer / sh.burstDur;
+        if (t >= 1) {
+          resetShell(sh, playerZ, isReturn);
+          continue;
+        }
+        sh.root.position.set(sh.targetX, sh.targetY, sh.targetZ);
+        // Quick radiant core bloom flash
+        const flashScale = 1 + t * 4.2;
+        sh.flash.scale.setScalar(flashScale);
+        sh.flashMat.opacity = Math.max(0, (1 - t * 3.4) * 0.92);
+        // Expand radial sparks smoothly with delicate willow gravity droop
+        const posAttr = sh.sparks.geometry.getAttribute('position') as THREE.BufferAttribute;
+        const arr = sh.sparkPos;
+        const vel = sh.sparkVel;
+        const drag = Math.exp(-dt * 1.45);
+        for (let i = 0; i < SPARKS_PER_BURST; i++) {
+          const idx = i * 3;
+          vel[idx] *= drag;
+          vel[idx + 1] = vel[idx + 1] * drag - dt * 4.2;
+          vel[idx + 2] *= drag;
+          arr[idx] += vel[idx] * dt;
+          arr[idx + 1] += vel[idx + 1] * dt;
+          arr[idx + 2] += vel[idx + 2] * dt;
+        }
+        posAttr.needsUpdate = true;
+        sh.sparkMat.opacity = Math.max(0, 1 - Math.pow(t, 1.55));
+        sh.sparkMat.size = 1.75 * (1 - t * 0.42);
+      }
+    }
+  };
+
+  return {
+    group,
+    obstacles,
+    isUsingGLB: false,
+    stageId: 'fireworks',
+    courseLength: L,
+    laneX: COURSE_CONFIG.laneX,
+    wallHalfWidth,
+    getCenterX,
+    startArch,
+    dustParticles,
+    updateStageEffects,
+    dispose: () => {
+      dustParticles.geometry.dispose();
+      (dustParticles.material as THREE.Material).dispose();
       for (const d of disposables) d.dispose();
     },
   };
