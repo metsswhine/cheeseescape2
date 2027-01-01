@@ -20,7 +20,13 @@ import {
 } from './mouseDialogue';
 import { buildHousePlant, type HousePlantRig } from './housePlant';
 import { MouseCharacter } from './mouseCharacter';
-import { isRareSlotActive, isRareUnlocked, type ProgressData } from './progress';
+import {
+  getCostumeProgress,
+  isRareSlotActive,
+  isRareUnlocked,
+  loadProgress,
+  type ProgressData,
+} from './progress';
 import type { CheeseAttachConfig, MouseId } from './types';
 import type { ProceduralTextureSet } from './textures';
 
@@ -3168,6 +3174,9 @@ export class MouseHomeScene {
 
     MOUSE_PROFILES.forEach((profile, idx) => {
       const ch = new MouseCharacter(profile, this.mouseGLTF, this.textures.contactShadow, this.textures.pbr);
+      if (profile.isPlayer) {
+        ch.setCostume(getCostumeProgress(loadProgress()).equipped);
+      }
       ch.root.scale.setScalar(MOUSE_SCALE);
       const tools = createTools();
       ch.modelContainer.add(tools.plank, tools.hammer, tools.roller);

@@ -214,6 +214,73 @@ input[type="range"].cheese-slider::-webkit-slider-thumb {
   }
 }
 
+/* Daily gachapon machine animations */
+@keyframes gacha-shake {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  20% { transform: translate3d(-3px, 0, 0) rotate(-1.2deg); }
+  40% { transform: translate3d(3px, -1px, 0) rotate(1.2deg); }
+  60% { transform: translate3d(-2px, 1px, 0) rotate(-0.8deg); }
+  80% { transform: translate3d(2px, 0, 0) rotate(0.8deg); }
+}
+
+@keyframes gacha-handle-spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(720deg); }
+}
+
+@keyframes gacha-capsule-jiggle {
+  0%, 100% { margin-top: 0; }
+  35% { margin-top: -10px; }
+  70% { margin-top: 4px; }
+}
+
+@keyframes gacha-capsule-drop {
+  0% { transform: translateY(-48px) scale(0.7) rotate(-120deg); opacity: 0; }
+  45% { transform: translateY(6px) scale(1.06) rotate(12deg); opacity: 1; }
+  68% { transform: translateY(-10px) scale(0.96) rotate(-8deg); opacity: 1; }
+  86% { transform: translateY(2px) scale(1.02) rotate(4deg); opacity: 1; }
+  100% { transform: translateY(0) scale(1) rotate(0deg); opacity: 1; }
+}
+
+@keyframes gacha-capsule-split {
+  0% { transform: scale(1); opacity: 1; }
+  60% { transform: scale(1.38); opacity: 1; filter: brightness(1.65); }
+  100% { transform: scale(1.8); opacity: 0; filter: brightness(2.2); }
+}
+
+@keyframes gacha-reveal-pop {
+  0% { transform: scale(0.45) rotate(-10deg); opacity: 0; }
+  65% { transform: scale(1.08) rotate(2deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+@keyframes gacha-spin-slow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.gacha-shake {
+  animation: gacha-shake 0.36s ease-in-out infinite;
+}
+.gacha-handle-spin {
+  animation: gacha-handle-spin 1.1s cubic-bezier(0.32, 0.02, 0.25, 1) forwards;
+}
+.gacha-capsule-jiggle {
+  animation: gacha-capsule-jiggle 0.28s ease-in-out infinite;
+}
+.gacha-capsule-drop {
+  animation: gacha-capsule-drop 0.68s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.gacha-capsule-split {
+  animation: gacha-capsule-split 0.56s ease-out forwards;
+}
+.gacha-reveal-pop {
+  animation: gacha-reveal-pop 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.gacha-spin-slow {
+  animation: gacha-spin-slow 12s linear infinite;
+}
+
 @keyframes countdown-num-pop {
   0% {
     opacity: 0;

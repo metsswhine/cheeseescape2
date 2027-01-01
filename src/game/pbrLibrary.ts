@@ -759,13 +759,13 @@ function classifyMaterial(matNameRaw: string, existingRough: number, existingMet
   if (n.includes('fur') || n.includes('ear shadow') || n.includes('hair') || n.includes('coat')) {
     return {
       family: 'fur',
-      roughness: 0.9,
+      roughness: 0.88,
       metalness: 0.0,
-      normalScale: 0.92,
-      aoIntensity: 0.55,
-      envMapIntensity: 0.68,
-      sheen: 0.9,
-      sheenRoughness: 0.62,
+      normalScale: 0.12,
+      aoIntensity: 0.12,
+      envMapIntensity: 0.72,
+      sheen: 0.65,
+      sheenRoughness: 0.68,
       sheenColor: 0xfff4e6,
     };
   }

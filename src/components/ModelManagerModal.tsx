@@ -71,7 +71,7 @@ export function ModelManagerModal({
           )}
 
           <div className="space-y-3">
-            {(['course', 'mouse', 'cheese'] as ModelSlot[]).map((slot) => {
+            {(['course', 'mouse'] as ModelSlot[]).map((slot) => {
               const info = models[slot];
               const isLoaded = info.status === 'loaded';
               return (

@@ -341,7 +341,7 @@ export const RARE_UPGRADES: readonly RareUpgradeDef[] = [
     rarityTag: 'VIP RARE',
     swatchHex: '#f1eadc',
     accentHex: '#e6b848',
-    behaviorHintJa: 'LV.3床ともいつでも切替可能',
+    behaviorHintJa: '',
   },
   {
     id: 'rare_wall_emerald',
@@ -353,7 +353,7 @@ export const RARE_UPGRADES: readonly RareUpgradeDef[] = [
     rarityTag: 'VIP RARE',
     swatchHex: '#155045',
     accentHex: '#ecc154',
-    behaviorHintJa: 'LV.3壁ともいつでも切替可能',
+    behaviorHintJa: '',
   },
   {
     id: 'rare_fireplace',

@@ -89,14 +89,24 @@ export function MouseHouseModal({
   const mountRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<MouseHomeScene | null>(null);
 
-  const [activeCategory, setActiveCategory] = useState<HouseCategory>('floor');
-  const [drawerOpen, setDrawerOpen] = useState(true);
+  const [activeCategory, setActiveCategory] = useState<HouseCategory | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [confirmTarget, setConfirmTarget] = useState<PendingConfirm | null>(null);
   const [adTarget, setAdTarget] = useState<RareUpgradeDef | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [renovationBanner, setRenovationBanner] = useState<string | null>(null);
-  const prevDrawerBeforeRenoRef = useRef(true);
+  const prevDrawerBeforeRenoRef = useRef(false);
+
+  // Start each visit with the drawer closed so the full 3D house is shown first
+  useEffect(() => {
+    if (!open) {
+      setActiveCategory(null);
+      setDrawerOpen(false);
+      setSelectedItemId(null);
+      setConfirmTarget(null);
+    }
+  }, [open]);
 
   // Mount live 3D Mouse Home room whenever modal opens
   useEffect(() => {
@@ -221,9 +231,6 @@ export function MouseHouseModal({
                   <Sparkles className="h-2.5 w-2.5" />
                   {rare.rarityTag}
                 </span>
-                <span className="text-[10px] font-bold tracking-wider text-[#e9c87a]">
-                  広告限定・星不要
-                </span>
               </div>
               <div className="mt-1 font-bold text-sm text-[#fff6df] leading-tight">
                 {rare.nameJa}
@@ -231,9 +238,11 @@ export function MouseHouseModal({
               <div className="mt-0.5 text-[11px] leading-snug text-[#d9c39f]">
                 {rare.descJa}
               </div>
-              <div className="mt-0.5 text-[10px] font-medium text-[#f4cf73]">
-                {rare.behaviorHintJa}
-              </div>
+              {rare.behaviorHintJa && (
+                <div className="mt-0.5 text-[10px] font-medium text-[#f4cf73]">
+                  {rare.behaviorHintJa}
+                </div>
+              )}
             </div>
           </div>
 
@@ -561,7 +570,7 @@ export function MouseHouseModal({
 
       {/* Bottom Dock: Collapsible Upgrade Drawer + 5 Category Tabs */}
       <div className="relative z-10 px-2.5 pb-2.5 sm:px-4 sm:pb-4 max-w-4xl w-full mx-auto">
-        {drawerOpen && (
+        {drawerOpen && activeCategory && (
           <div className="mb-2 rounded-3xl bg-[#1b140f]/90 backdrop-blur-md border border-[#f5b301]/25 shadow-2xl overflow-hidden">
             <div className="flex items-center justify-between px-4 py-2 border-b border-white/10">
               <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-[#ffd54a]">
@@ -574,7 +583,11 @@ export function MouseHouseModal({
               </div>
               <button
                 type="button"
-                onClick={() => setDrawerOpen(false)}
+                onClick={() => {
+                  setDrawerOpen(false);
+                  setActiveCategory(null);
+                  setSelectedItemId(null);
+                }}
                 className="inline-flex items-center gap-1 text-[11px] font-bold text-[#d6c3aa] hover:text-white"
               >
                 部屋を見る
@@ -599,8 +612,10 @@ export function MouseHouseModal({
                 key={cat.id}
                 type="button"
                 onClick={() => {
-                  if (activeCategory === cat.id) {
-                    setDrawerOpen((o) => !o);
+                  if (activeCategory === cat.id && drawerOpen) {
+                    setDrawerOpen(false);
+                    setActiveCategory(null);
+                    setSelectedItemId(null);
                   } else {
                     setActiveCategory(cat.id);
                     setDrawerOpen(true);

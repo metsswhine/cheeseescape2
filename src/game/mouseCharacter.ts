@@ -2,6 +2,13 @@ import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { COURSE_CONFIG } from './config';
+import {
+  buildHatMesh,
+  buildShoeMesh,
+  buildUniformMesh,
+  disposeCostumeObject,
+} from './costumeBuilder';
+import { EMPTY_EQUIPPED, type EquippedCostume } from './costumes';
 import { createCurvedWhiskerGeometry, createTaperedTubeGeometry } from './geometryCraft';
 import { enhanceGLBMaterials, type PBRLibrary } from './pbrLibrary';
 import type { CheeseAttachConfig, MouseProfile } from './types';
@@ -50,6 +57,19 @@ export class MouseCharacter {
   private eyeSparkleMeshes: THREE.Object3D[] = [];
   private isDistressed = false;
   private distressTime = 0;
+
+  // Cosmetic costume anchors (bone-tracked on GLB, limb-tracked on procedural fallback)
+  private hatAnchor: THREE.Group | null = null;
+  private uniformAnchor: THREE.Group | null = null;
+  private shoeLAnchor: THREE.Group | null = null;
+  private shoeRAnchor: THREE.Group | null = null;
+  private equippedCostume: EquippedCostume = { ...EMPTY_EQUIPPED };
+
+  // GLB arm bone overrides so CarryCheese properly raises both arms overhead to cradle the cheese
+  private leftArmBone: THREE.Bone | null = null;
+  private rightArmBone: THREE.Bone | null = null;
+  private carryArmLQuat: THREE.Quaternion | null = null;
+  private carryArmRQuat: THREE.Quaternion | null = null;
 
   // Dynamic runner state
   public laneIndex = 1;
@@ -158,9 +178,23 @@ export class MouseCharacter {
     const preserveKeywords = ['eye', 'tooth', 'teeth', 'mouth', 'nose', 'pad', 'warm pink', 'sparkle'];
 
     let headBone: THREE.Object3D | null = null;
+    let bodyBone: THREE.Object3D | null = null;
+    let leftLegBone: THREE.Object3D | null = null;
+    let rightLegBone: THREE.Object3D | null = null;
     cloned.traverse((obj) => {
-      if (obj.name === 'Head' && (obj as THREE.Bone).isBone) {
-        headBone = obj;
+      const lowerName = (obj.name || '').toLowerCase();
+      if (lowerName.includes('fur tuft') || lowerName.includes('fur_tuft') || lowerName.includes('furtuft')) {
+        // Hide all 105 bumpy Soft Fur Tuft spheres on the mouse surface
+        obj.visible = false;
+        return;
+      }
+      if ((obj as THREE.Bone).isBone) {
+        if (obj.name === 'Head') headBone = obj;
+        else if (obj.name === 'Body') bodyBone = obj;
+        else if (obj.name === 'LeftLeg') leftLegBone = obj;
+        else if (obj.name === 'RightLeg') rightLegBone = obj;
+        else if (obj.name === 'LeftArm') this.leftArmBone = obj as THREE.Bone;
+        else if (obj.name === 'RightArm') this.rightArmBone = obj as THREE.Bone;
       }
       if ((obj as THREE.Mesh).isMesh) {
         const mesh = obj as THREE.Mesh;
@@ -200,6 +234,23 @@ export class MouseCharacter {
 
     this.modelContainer.add(cloned);
     this.buildDistressFaceGLB(cloned, headBone);
+    this.buildCostumeAnchorsGLB(cloned, headBone, bodyBone, leftLegBone, rightLegBone);
+
+    // Precompute overhead arm-raise quaternions (baked CarryCheese rotated arms backward!)
+    if (this.leftArmBone) {
+      const restQ = this.leftArmBone.quaternion.clone();
+      const restDir = new THREE.Vector3(0, 1, 0).applyQuaternion(restQ).normalize();
+      const targetDir = new THREE.Vector3(0.14, 0.95, -0.26).normalize();
+      const deltaQ = new THREE.Quaternion().setFromUnitVectors(restDir, targetDir);
+      this.carryArmLQuat = deltaQ.multiply(restQ).normalize();
+    }
+    if (this.rightArmBone) {
+      const restQ = this.rightArmBone.quaternion.clone();
+      const restDir = new THREE.Vector3(0, 1, 0).applyQuaternion(restQ).normalize();
+      const targetDir = new THREE.Vector3(-0.14, 0.95, -0.26).normalize();
+      const deltaQ = new THREE.Quaternion().setFromUnitVectors(restDir, targetDir);
+      this.carryArmRQuat = deltaQ.multiply(restQ).normalize();
+    }
 
     // Set up AnimationMixer & prefer EXACT clip names first (Idle, Run, Jump, CarryCheese, Celebrate)
     if (gltf.animations && gltf.animations.length > 0) {
@@ -253,23 +304,23 @@ export class MouseCharacter {
       color: furColor,
       map: furBundle?.map ?? null,
       normalMap: furBundle?.normalMap ?? null,
-      normalScale: new THREE.Vector2(0.85, 0.85),
+      normalScale: new THREE.Vector2(0.12, 0.12),
       roughnessMap: furBundle?.roughnessMap ?? null,
       aoMap: furBundle?.aoMap ?? null,
-      aoMapIntensity: 0.55,
-      roughness: 0.9,
+      aoMapIntensity: 0.12,
+      roughness: 0.88,
       metalness: 0.0,
-      sheen: 0.78,
-      sheenRoughness: 0.65,
+      sheen: 0.65,
+      sheenRoughness: 0.68,
       sheenColor: furColor.clone().lerp(new THREE.Color(0xffffff), 0.45),
-      envMapIntensity: 0.7,
+      envMapIntensity: 0.72,
     });
     const bellyColor = new THREE.Color(this.profile.tintHex).lerp(new THREE.Color(0xfff6ea), 0.55);
     const bellyMat = new THREE.MeshPhysicalMaterial({
       color: bellyColor,
       map: furBundle?.map ?? null,
       normalMap: furBundle?.normalMap ?? null,
-      normalScale: new THREE.Vector2(0.7, 0.7),
+      normalScale: new THREE.Vector2(0.1, 0.1),
       roughnessMap: furBundle?.roughnessMap ?? null,
       roughness: 0.92,
       metalness: 0.0,
@@ -440,6 +491,19 @@ export class MouseCharacter {
     bodyGroup.add(tailGroup);
 
     this.buildDistressFaceProcedural(headGroup);
+
+    const makeProcAnchor = (parent: THREE.Object3D, x: number, y: number, z: number, scale: number) => {
+      const a = new THREE.Group();
+      a.position.set(x, y, z);
+      a.scale.setScalar(scale);
+      parent.add(a);
+      return a;
+    };
+    this.hatAnchor = makeProcAnchor(headGroup, 0, 0.27, -0.02, 0.44);
+    this.uniformAnchor = makeProcAnchor(bodyGroup, 0, -0.02, 0, 0.56);
+    this.shoeLAnchor = makeProcAnchor(legL, 0, -0.28, -0.08, 0.42);
+    this.shoeRAnchor = makeProcAnchor(legR, 0, -0.28, -0.08, 0.42);
+
     return { bodyGroup, headGroup, armL, armR, legL, legR, tailGroup, earL, earR };
   }
 
@@ -508,6 +572,93 @@ export class MouseCharacter {
     // Match scale when attached under a bone vs container
     parentTarget.add(group);
     this.distressGroup = group;
+  }
+
+  private buildCostumeAnchorsGLB(
+    cloned: THREE.Group,
+    headBone: THREE.Object3D | null,
+    bodyBone: THREE.Object3D | null,
+    leftLegBone: THREE.Object3D | null,
+    rightLegBone: THREE.Object3D | null,
+  ): void {
+    cloned.updateMatrixWorld(true);
+    const modelQuat = new THREE.Quaternion();
+    cloned.getWorldQuaternion(modelQuat);
+
+    const createAnchor = (
+      parentBone: THREE.Object3D | null,
+      gx: number,
+      gy: number,
+      gz: number,
+      name: string,
+    ): THREE.Group => {
+      const target = parentBone ?? this.modelContainer;
+      const worldPos = new THREE.Vector3(gx, gy, gz);
+      cloned.localToWorld(worldPos);
+
+      const anchor = new THREE.Group();
+      anchor.name = name;
+      anchor.position.copy(target.worldToLocal(worldPos));
+
+      // Align anchor local axes with cloned model rest axes (+Y up, -Z forward)
+      const parentQuat = new THREE.Quaternion();
+      target.getWorldQuaternion(parentQuat);
+      anchor.quaternion.copy(parentQuat.invert().multiply(modelQuat));
+
+      // Keep scale in GLB rest units regardless of whether parent is bone or normalized root
+      if (parentBone) {
+        anchor.scale.setScalar(1);
+      } else {
+        anchor.scale.copy(cloned.scale);
+      }
+      target.add(anchor);
+      return anchor;
+    };
+
+    // Anchors tuned from HeroMouse_v2.glb rest bounding boxes:
+    // Big Round Head max Y=2.21, ears at ±0.48 -> hat perched neatly on crown
+    this.hatAnchor = createAnchor(headBone, 0, 2.08, -0.32, 'costume_anchor_hat');
+    // Plump Body Y=0.05..1.59 -> torso wrap around center
+    this.uniformAnchor = createAnchor(bodyBone, 0, 0.72, -0.02, 'costume_anchor_uniform');
+    // Left/Right Foot Y=-0.01..0.29, X=±0.32, Z=-0.22
+    this.shoeLAnchor = createAnchor(leftLegBone, -0.32, 0.11, -0.22, 'costume_anchor_shoeL');
+    this.shoeRAnchor = createAnchor(rightLegBone, 0.32, 0.11, -0.22, 'costume_anchor_shoeR');
+  }
+
+  public getCostume(): EquippedCostume {
+    return { ...this.equippedCostume };
+  }
+
+  public setCostume(equipped: EquippedCostume): void {
+    const clearAndReplace = (anchor: THREE.Group | null, next: THREE.Group | null) => {
+      if (!anchor) {
+        disposeCostumeObject(next);
+        return;
+      }
+      while (anchor.children.length > 0) {
+        const child = anchor.children[0];
+        anchor.remove(child);
+        disposeCostumeObject(child);
+      }
+      if (next) anchor.add(next);
+    };
+
+    if (this.equippedCostume.hat !== equipped.hat) {
+      this.equippedCostume.hat = equipped.hat;
+      clearAndReplace(this.hatAnchor, equipped.hat ? buildHatMesh(equipped.hat) : null);
+    }
+    if (this.equippedCostume.uniform !== equipped.uniform) {
+      this.equippedCostume.uniform = equipped.uniform;
+      clearAndReplace(
+        this.uniformAnchor,
+        equipped.uniform ? buildUniformMesh(equipped.uniform) : null,
+      );
+    }
+    if (this.equippedCostume.shoes !== equipped.shoes) {
+      this.equippedCostume.shoes = equipped.shoes;
+      clearAndReplace(this.shoeLAnchor, equipped.shoes ? buildShoeMesh(equipped.shoes) : null);
+      clearAndReplace(this.shoeRAnchor, equipped.shoes ? buildShoeMesh(equipped.shoes) : null);
+    }
   }
 
   private buildDistressFaceProcedural(headGroup: THREE.Group): void {
@@ -609,9 +760,21 @@ export class MouseCharacter {
       this.mixer.update(dt);
     }
 
-    // Smooth carry pose blend for procedural mouse & overhead cheese bob
-    const carryTarget = this.hasCheese ? 1 : 0;
-    this.carryBlend = THREE.MathUtils.damp(this.carryBlend, carryTarget, 9, dt);
+    // Smooth carry pose blend for overhead cheese arms & bob
+    const carryTarget = this.hasCheese || animState === 'carry' ? 1 : 0;
+    this.carryBlend = THREE.MathUtils.damp(this.carryBlend, carryTarget, 10, dt);
+
+    // Override GLB arm bones after mixer.update so both hands genuinely lift UP to hold cheese!
+    if (
+      this.leftArmBone &&
+      this.rightArmBone &&
+      this.carryArmLQuat &&
+      this.carryArmRQuat &&
+      this.carryBlend > 0.005
+    ) {
+      this.leftArmBone.quaternion.slerp(this.carryArmLQuat, this.carryBlend);
+      this.rightArmBone.quaternion.slerp(this.carryArmRQuat, this.carryBlend);
+    }
 
     if (this.rig) {
       const s = Math.sin(this.animTime);

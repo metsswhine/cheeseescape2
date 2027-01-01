@@ -1,4 +1,15 @@
 import type { StageId } from './types';
+import {
+  COSTUME_BY_ID,
+  canPullDailyGacha,
+  createEmptyCostumeProgress,
+  getLocalDateKey,
+  rollRandomCostume,
+  sanitizeCostumeProgress,
+  type CostumeProgress,
+  type CostumeSlot,
+  type GachaResult,
+} from './costumes';
 
 export interface StageStars {
   goal: boolean;
@@ -19,6 +30,8 @@ export interface ProgressData {
   rareUnlocks?: Record<string, boolean>;
   /** Whether each rare tier skin is currently equipped (floor / wall / lighting) */
   activeRareSlots?: Partial<Record<'floor' | 'wall' | 'lighting', boolean>>;
+  /** Purely cosmetic costume collection & daily gacha state */
+  costumes?: CostumeProgress;
 }
 
 export interface RaceStarAward {
@@ -138,6 +151,7 @@ export function createEmptyProgress(): ProgressData {
     ownedItems: {},
     rareUnlocks: {},
     activeRareSlots: {},
+    costumes: createEmptyCostumeProgress(),
   };
 }
 
@@ -212,6 +226,7 @@ export function loadProgress(): ProgressData {
       ownedItems,
       rareUnlocks,
       activeRareSlots,
+      costumes: sanitizeCostumeProgress(parsed.costumes),
     };
   } catch {
     return createEmptyProgress();
@@ -419,3 +434,108 @@ export function toggleRareSlotActive(
   saveProgress(next);
   return next;
 }
+
+export function getCostumeProgress(progress: ProgressData): CostumeProgress {
+  return progress.costumes ?? createEmptyCostumeProgress();
+}
+
+export function pullDailyGacha(
+  progress: ProgressData,
+  now = new Date(),
+): { progress: ProgressData; result: GachaResult } | null {
+  const cur = getCostumeProgress(progress);
+  if (!canPullDailyGacha(cur, now)) return null;
+
+  const dateKey = getLocalDateKey(now);
+  const item = rollRandomCostume();
+  const isNew = !cur.ownedIds.includes(item.id);
+  const nextOwned = isNew ? [...cur.ownedIds, item.id] : cur.ownedIds;
+  const nextCostumes: CostumeProgress = {
+    ownedIds: nextOwned,
+    equipped: { ...cur.equipped },
+    lastGachaDate: dateKey,
+    totalPulls: cur.totalPulls + 1,
+    recentPulls: [item.id, ...cur.recentPulls].slice(0, 12),
+    lastPulledId: item.id,
+  };
+  const nextProgress: ProgressData = {
+    ...progress,
+    costumes: nextCostumes,
+  };
+  saveProgress(nextProgress);
+  return {
+    progress: nextProgress,
+    result: { item, isNew, dateKey },
+  };
+}
+
+export function equipCostumeItem(
+  progress: ProgressData,
+  slot: CostumeSlot,
+  costumeId: string | null,
+): ProgressData {
+  const cur = getCostumeProgress(progress);
+  const valid =
+    costumeId !== null &&
+    cur.ownedIds.includes(costumeId) &&
+    COSTUME_BY_ID[costumeId]?.slot === slot
+      ? costumeId
+      : null;
+
+  const next: ProgressData = {
+    ...progress,
+    costumes: {
+      ...cur,
+      equipped: {
+        ...cur.equipped,
+        [slot]: valid,
+      },
+    },
+  };
+  saveProgress(next);
+  return next;
+}
+
+/** Grants an extra gacha roll earned via rewarded ad view without affecting the daily free lock. */
+export function pullAdGacha(
+  progress: ProgressData,
+  now = new Date(),
+): { progress: ProgressData; result: GachaResult } {
+  const cur = getCostumeProgress(progress);
+  const dateKey = getLocalDateKey(now);
+  const item = rollRandomCostume();
+  const isNew = !cur.ownedIds.includes(item.id);
+  const nextOwned = isNew ? [...cur.ownedIds, item.id] : cur.ownedIds;
+  const nextCostumes: CostumeProgress = {
+    ownedIds: nextOwned,
+    equipped: { ...cur.equipped },
+    lastGachaDate: cur.lastGachaDate,
+    totalPulls: cur.totalPulls + 1,
+    recentPulls: [item.id, ...cur.recentPulls].slice(0, 12),
+    lastPulledId: item.id,
+  };
+  const nextProgress: ProgressData = {
+    ...progress,
+    costumes: nextCostumes,
+  };
+  saveProgress(nextProgress);
+  return {
+    progress: nextProgress,
+    result: { item, isNew, dateKey },
+  };
+}
+
+/** Debug helper: clears today's daily gacha lock so the player can pull again immediately. */
+export function resetDailyGachaLock(progress: ProgressData): ProgressData {
+  const cur = getCostumeProgress(progress);
+  const next: ProgressData = {
+    ...progress,
+    costumes: {
+      ...cur,
+      lastGachaDate: null,
+    },
+  };
+  saveProgress(next);
+  return next;
+}
+

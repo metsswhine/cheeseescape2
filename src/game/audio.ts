@@ -155,6 +155,49 @@ export class SoundEngine {
     this.playNoiseBurst(0.18, 420, 0.12);
   }
 
+  public playEquipPop(): void {
+    this.playTone(460, 740, 0.09, 'sine', 0.18, 0);
+    this.playTone(680, 980, 0.11, 'triangle', 0.12, 0.045);
+  }
+
+  public playGachaCrank(): void {
+    // Crisp mechanical gachapon ratchet clicks
+    const times = [0, 0.14, 0.28, 0.44, 0.62, 0.82];
+    times.forEach((t, i) => {
+      this.playTone(240 + i * 28, 180 + i * 22, 0.055, 'square', 0.11, t);
+    });
+  }
+
+  public playGachaDrop(): void {
+    // Capsule clunk & plastic bounce down the chute
+    this.playTone(210, 92, 0.12, 'triangle', 0.22, 0);
+    this.playTone(320, 180, 0.08, 'sine', 0.14, 0.18);
+    this.playTone(280, 150, 0.07, 'sine', 0.09, 0.30);
+  }
+
+  public playGachaReveal(rarity: 'N' | 'R' | 'SR' | 'SSR'): void {
+    if (rarity === 'SSR') {
+      const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98, 2093];
+      notes.forEach((n, idx) => {
+        this.playTone(n, n * 1.01, 0.42, 'triangle', 0.22, idx * 0.065);
+        this.playTone(n * 0.5, n * 0.5, 0.35, 'sine', 0.1, idx * 0.065);
+      });
+    } else if (rarity === 'SR') {
+      const notes = [587.33, 739.99, 880, 1174.66, 1479.98];
+      notes.forEach((n, idx) => {
+        this.playTone(n, n, 0.32, 'triangle', 0.2, idx * 0.07);
+      });
+    } else if (rarity === 'R') {
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((n, idx) => {
+        this.playTone(n, n, 0.24, 'triangle', 0.18, idx * 0.06);
+      });
+    } else {
+      this.playTone(440, 554.37, 0.14, 'triangle', 0.16, 0);
+      this.playTone(554.37, 659.25, 0.2, 'sine', 0.16, 0.08);
+    }
+  }
+
   public playCountdown(go: boolean): void {
     if (go) {
       this.playTone(523.25, 523.25, 0.12, 'triangle', 0.25, 0);

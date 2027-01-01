@@ -26,7 +26,14 @@ import { GameModelLoader, type LoadedGLBAssets } from './modelLoader';
 import { MouseCharacter, type MouseAnimState } from './mouseCharacter';
 import { evaluateObstacleCollisions, updateObstacles } from './obstacles';
 import { PlayerInput } from './playerInput';
-import { computeStageTargetTime, recordRaceStars, type RaceStarAward } from './progress';
+import type { EquippedCostume } from './costumes';
+import {
+  computeStageTargetTime,
+  getCostumeProgress,
+  loadProgress,
+  recordRaceStars,
+  type RaceStarAward,
+} from './progress';
 import { createProceduralTextures, type ProceduralTextureSet } from './textures';
 import type {
   CheeseAttachConfig,
@@ -124,6 +131,7 @@ export class CheeseEscapeEngine {
   private cheeseSystem: CheeseSystem;
   private mice: MouseCharacter[] = [];
   private cat: CatChaser;
+  private equippedCostume: EquippedCostume = getCostumeProgress(loadProgress()).equipped;
 
   // Instanced particle burst system
   private particleMesh: THREE.InstancedMesh;
@@ -560,6 +568,33 @@ export class CheeseEscapeEngine {
     };
   }
 
+  public setPlayerCostume(equipped: EquippedCostume): void {
+    this.equippedCostume = { ...equipped };
+    if (this.mice[0]) {
+      this.mice[0].setCostume(this.equippedCostume);
+    }
+  }
+
+  public playGachaCrank(): void {
+    this.sound.unlock();
+    this.sound.playGachaCrank();
+  }
+
+  public playGachaDrop(): void {
+    this.sound.unlock();
+    this.sound.playGachaDrop();
+  }
+
+  public playGachaReveal(rarity: 'N' | 'R' | 'SR' | 'SSR'): void {
+    this.sound.unlock();
+    this.sound.playGachaReveal(rarity);
+  }
+
+  public playEquipPop(): void {
+    this.sound.unlock();
+    this.sound.playEquipPop();
+  }
+
   private get activeLength(): number {
     return this.course.courseLength;
   }
@@ -665,6 +700,9 @@ export class CheeseEscapeEngine {
         this.textures.contactShadow,
         this.textures.pbr,
       );
+      if (profile.isPlayer) {
+        mouse.setCostume(this.equippedCostume);
+      }
       this.scene.add(mouse.root);
       return mouse;
     });
@@ -2018,8 +2056,7 @@ export class CheeseEscapeEngine {
 
     const usingFallbackPreview =
       models.course.status !== 'loaded' ||
-      models.mouse.status !== 'loaded' ||
-      models.cheese.status !== 'loaded';
+      models.mouse.status !== 'loaded';
 
     this.onHudUpdate({
       gameState: this.gameState,

@@ -12,6 +12,8 @@ import {
   Trophy,
   Timer,
   Sparkles,
+  Gift,
+  Shirt,
 } from 'lucide-react';
 import { CheeseEscapeEngine } from './game/gameEngine';
 import { DEFAULT_CHEESE_ATTACH_CONFIG, STAGE_CONFIGS } from './game/config';
@@ -20,10 +22,12 @@ import {
   STAGE_TARGET_TIMES,
   countTotalEarnedStars,
   getAvailableStars,
+  getCostumeProgress,
   getStageStars,
   loadProgress,
   type ProgressData,
 } from './game/progress';
+import { canPullDailyGacha } from './game/costumes';
 import type {
   CheeseAttachConfig,
   GraphicsPreset,
@@ -38,6 +42,8 @@ import { ModelManagerModal } from './components/ModelManagerModal';
 import { StageSelectModal } from './components/StageSelectModal';
 import { MouseHouseModal } from './components/MouseHouseModal';
 import { GraphicsSettingsModal } from './components/GraphicsSettingsModal';
+import { DailyGachaModal } from './components/DailyGachaModal';
+import { WardrobeModal } from './components/WardrobeModal';
 
 function formatClock(sec: number): string {
   const s = Math.max(0, Math.floor(sec));
@@ -112,6 +118,8 @@ export default function App() {
   const [graphicsOpen, setGraphicsOpen] = useState(false);
   const [stageSelectOpen, setStageSelectOpen] = useState(false);
   const [houseOpen, setHouseOpen] = useState(false);
+  const [gachaOpen, setGachaOpen] = useState(false);
+  const [wardrobeOpen, setWardrobeOpen] = useState(false);
   const [progress, setProgress] = useState<ProgressData>(() => loadProgress());
 
   useEffect(() => {
@@ -133,14 +141,22 @@ export default function App() {
     }
   }, [hud.lastRaceStars]);
 
+  // Keep live title/race player mouse costume synced with saved wardrobe state
+  const equippedCostume = getCostumeProgress(progress).equipped;
+  useEffect(() => {
+    engineRef.current?.setPlayerCostume(equippedCostume);
+  }, [equippedCostume.hat, equippedCostume.uniform, equippedCostume.shoes]);
+
   const mouseHomeAssets = useMemo(
-    () => (houseOpen && engineRef.current ? engineRef.current.getMouseHomeAssets() : null),
-    [houseOpen, hud.models.mouse.status],
+    () => ((houseOpen || wardrobeOpen) && engineRef.current ? engineRef.current.getMouseHomeAssets() : null),
+    [houseOpen, wardrobeOpen, hud.models.mouse.status],
   );
 
   const handleStart = () => {
     setStageSelectOpen(false);
     setHouseOpen(false);
+    setGachaOpen(false);
+    setWardrobeOpen(false);
     engineRef.current?.startGame();
   };
   const handleTitle = () => engineRef.current?.returnToTitle();
@@ -197,11 +213,9 @@ export default function App() {
     return engineRef.current.loadLocalGLB(slot, file);
   };
 
-  const missingCount = (['course', 'mouse', 'cheese'] as ModelSlot[]).filter(
-    (s) => hud.models[s].status !== 'loaded',
-  ).length;
   const totalEarnedStars = countTotalEarnedStars(progress);
   const availableStars = getAvailableStars(progress);
+  const gachaAvailableToday = canPullDailyGacha(getCostumeProgress(progress));
   const nextStageId = getNextStage(hud.stageId);
   const nextStageRevealed = nextStageId === 'kitchen' || getStageStars(progress, nextStageId).goal;
 
@@ -312,21 +326,41 @@ export default function App() {
               </button>
             </div>
 
+            {/* Secondary costume navigation: Daily Gacha & Wardrobe */}
+            <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:gap-3 max-w-[26rem] mx-auto">
+              <button
+                type="button"
+                onClick={() => setGachaOpen(true)}
+                className="pointer-events-auto home-cta-secondary relative flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-[#ffd854]/42 backdrop-blur-md px-3 py-2.5 text-[13px] sm:text-sm font-bold tracking-[0.02em] text-[#fff6e6] hover:border-[#ffd854]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd854] whitespace-nowrap"
+              >
+                <Gift className="w-4 h-4 shrink-0 text-[#ffd854]" />
+                <span>本日のガチャ</span>
+                {gachaAvailableToday && (
+                  <span
+                    className="absolute -right-1 -top-1 flex h-3 w-3"
+                    aria-label="本日の無料ガチャあり"
+                  >
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#ffe57f] opacity-75" />
+                    <span className="relative inline-flex h-3 w-3 rounded-full border border-[#231407] bg-[#ff5b6e]" />
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setWardrobeOpen(true)}
+                className="pointer-events-auto home-cta-secondary flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-[#ffd854]/42 backdrop-blur-md px-3 py-2.5 text-[13px] sm:text-sm font-bold tracking-[0.02em] text-[#fff6e6] hover:border-[#ffd854]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd854] whitespace-nowrap"
+              >
+                <Shirt className="w-4 h-4 shrink-0 text-[#ffd854]" />
+                <span>着替える</span>
+              </button>
+            </div>
+
             <div className="mt-5 flex flex-col items-center gap-1.5 text-[11px] sm:text-xs font-medium tracking-[0.03em] text-[#e8d9c4]/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.95)]">
               <div className="flex items-center gap-2">
                 <span>左右ドラッグで移動</span>
                 <span className="text-[#ffd854]/60" aria-hidden="true">·</span>
                 <span>上スワイプでジャンプ</span>
               </div>
-              {missingCount > 0 && hud.models.course.status !== 'loading' && (
-                <button
-                  type="button"
-                  onClick={() => setModelsOpen(true)}
-                  className="pointer-events-auto mt-0.5 underline decoration-[#ffd854]/55 underline-offset-2 text-[11px] text-[#ffe0a3] hover:text-white transition-colors"
-                >
-                  GLB未添付（{missingCount}件）・プレビュー表示中 → モデルを読み込む
-                </button>
-              )}
             </div>
           </div>
         </div>
@@ -618,6 +652,30 @@ export default function App() {
         settings={hud.graphicsSettings}
         onSelectPreset={handleSelectGraphicsPreset}
         onUpdateSetting={handleUpdateGraphicsSetting}
+      />
+
+      {/* Daily Costume Gacha Modal */}
+      <DailyGachaModal
+        open={gachaOpen}
+        onClose={() => setGachaOpen(false)}
+        progress={progress}
+        onProgressChange={setProgress}
+        onOpenWardrobe={() => setWardrobeOpen(true)}
+        onPlayCrank={() => engineRef.current?.playGachaCrank()}
+        onPlayDrop={() => engineRef.current?.playGachaDrop()}
+        onPlayReveal={(rarity) => engineRef.current?.playGachaReveal(rarity)}
+        onPlayEquip={() => engineRef.current?.playEquipPop()}
+      />
+
+      {/* Close-Up 3D Wardrobe / Dress-Up Modal */}
+      <WardrobeModal
+        open={wardrobeOpen}
+        onClose={() => setWardrobeOpen(false)}
+        progress={progress}
+        onProgressChange={setProgress}
+        onOpenGacha={() => setGachaOpen(true)}
+        mouseAssets={mouseHomeAssets}
+        onPlayEquip={() => engineRef.current?.playEquipPop()}
       />
     </div>
   );

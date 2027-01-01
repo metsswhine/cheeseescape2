@@ -161,7 +161,12 @@ export class GameModelLoader {
       inspections: {
         course: createEmptyInspection('course'),
         mouse: createEmptyInspection('mouse'),
-        cheese: createEmptyInspection('cheese'),
+        cheese: {
+          slot: 'cheese',
+          expectedFilename: EXPECTED_MODELS.cheese.filename,
+          status: 'loaded',
+          sourceLabel: '内蔵モデル使用中',
+        },
       },
       livingInspection: {
         slot: 'course',
@@ -177,7 +182,7 @@ export class GameModelLoader {
       },
     };
 
-    const slots: ModelSlot[] = ['course', 'mouse', 'cheese'];
+    const slots: ModelSlot[] = ['course', 'mouse'];
     await Promise.all([
       ...slots.map(async (slot) => {
         const spec = EXPECTED_MODELS[slot];
