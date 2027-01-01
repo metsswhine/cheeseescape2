@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { updateRivalAI } from './aiController';
+import { resetRivalBrains, updateRivalAI } from './aiController';
 import { SoundEngine } from './audio';
 import { CameraRig } from './cameraRig';
 import { CatChaser } from './catChaser';
@@ -743,6 +743,7 @@ export class CheeseEscapeEngine {
       m.targetOffsetX = ox;
       m.x = this.course.getCenterX(m.z) + ox;
     });
+    resetRivalBrains(this.mice);
     this.cat.reset();
     this.cat.setVariant(
       this.stageId === 'jungle' ? 'tiger' : this.stageId === 'oldhouse' ? 'bakeneko' : 'cat',
@@ -824,6 +825,7 @@ export class CheeseEscapeEngine {
       m.x = this.course.getCenterX(m.z) + ox;
       m.speed = this.activeBaseOutboundSpeed * m.profile.baseSpeedFactor;
     });
+    resetRivalBrains(this.mice);
 
     this.gameState = 'countdown';
     this.countdownTimer = 3.0;
@@ -1481,6 +1483,7 @@ export class CheeseEscapeEngine {
 
       // AI decisions for rivals (smooth continuous steering relative to track centerline!)
       const isIce = this.stageId === 'ice';
+      let aiPaceMult = 1.0;
       if (!m.profile.isPlayer) {
         const decision = updateRivalAI(
           m,
@@ -1490,7 +1493,9 @@ export class CheeseEscapeEngine {
           dt,
           this.course.getCenterX,
           wallW,
+          this.mice,
         );
+        aiPaceMult = decision.paceMult;
         if (isIce) {
           const dx = m.targetOffsetX - m.offsetX;
           this.iceSlideVx[i] += dx * 8.6 * dt;
@@ -1514,6 +1519,7 @@ export class CheeseEscapeEngine {
             this.spawnBurst(m.x, 0.2, m.z, 0xeef9ff, 1, 2.6);
           }
         } else {
+          const prevOffset = m.offsetX;
           m.offsetX = THREE.MathUtils.clamp(
             THREE.MathUtils.damp(
               m.offsetX,
@@ -1523,6 +1529,13 @@ export class CheeseEscapeEngine {
             ),
             -wallW,
             wallW,
+          );
+          const deltaOffset = m.offsetX - prevOffset;
+          m.laneRoll = THREE.MathUtils.damp(
+            m.laneRoll,
+            THREE.MathUtils.clamp(-(deltaOffset / Math.max(0.008, dt)) * 0.04, -0.34, 0.34),
+            12,
+            dt,
           );
         }
         m.x = centerX + m.offsetX;
@@ -1674,7 +1687,7 @@ export class CheeseEscapeEngine {
       }
 
       // Target running speed calculation
-      let speedFactor = m.profile.baseSpeedFactor;
+      let speedFactor = m.profile.baseSpeedFactor * aiPaceMult;
       if (m.boostTimer > 0) speedFactor *= m.boostFactor;
       if (m.slowTimer > 0) speedFactor *= COURSE_CONFIG.slowTrapFactor;
       if (m.bumpTimer > 0) speedFactor *= COURSE_CONFIG.bumpSlowFactor;

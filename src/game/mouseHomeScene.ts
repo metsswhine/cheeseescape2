@@ -656,127 +656,373 @@ function createWallSets(anisotropy: number): PairedTextureSet[] {
 }
 
 /**
- * Ad-exclusive VIP RARE Floor: Polished ivory Carrara marble with champagne-gold veins & diamond brass inlays.
+ * Deterministic fast hash & quintic value noise for photorealistic procedural Italian marble.
+ */
+function marbleHash2(ix: number, iy: number, seed: number): number {
+  let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(seed, 1442695041);
+  n = (n ^ (n >>> 13)) >>> 0;
+  n = Math.imul(n, 1274126177) >>> 0;
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+}
+
+function marbleNoise2(x: number, y: number, period: number, seed: number): number {
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  const xf = x - xi;
+  const yf = y - yi;
+  const u = xf * xf * xf * (xf * (xf * 6 - 15) + 10);
+  const v = yf * yf * yf * (yf * (yf * 6 - 15) + 10);
+  const wrap = (a: number) => (period > 0 ? ((a % period) + period) % period : a);
+  const x0 = wrap(xi);
+  const x1 = wrap(xi + 1);
+  const y0 = wrap(yi);
+  const y1 = wrap(yi + 1);
+  const aa = marbleHash2(x0, y0, seed);
+  const ba = marbleHash2(x1, y0, seed);
+  const ab = marbleHash2(x0, y1, seed);
+  const bb = marbleHash2(x1, y1, seed);
+  const lx0 = aa + (ba - aa) * u;
+  const lx1 = ab + (bb - ab) * u;
+  return lx0 + (lx1 - lx0) * v;
+}
+
+function marbleFbm(x: number, y: number, octaves: number, period: number, seed: number): number {
+  let sum = 0;
+  let amp = 0.5;
+  let freq = 1;
+  let norm = 0;
+  for (let o = 0; o < octaves; o++) {
+    sum += marbleNoise2(x * freq, y * freq, period > 0 ? period * freq : 0, seed + o * 31) * amp;
+    norm += amp;
+    amp *= 0.5;
+    freq *= 2;
+  }
+  return sum / norm;
+}
+
+function clampByte(v: number): number {
+  return v < 0 ? 0 : v > 255 ? 255 : Math.round(v);
+}
+
+/**
+ * Evaluates a single pixel of authentic Calacatta Gold Italian marble (albedo RGB + height + roughness).
+ */
+function sampleCalacattaPixel(
+  u: number,
+  v: number,
+  period: number,
+  seed: number,
+  toneShift: number,
+  goldRichness = 1.0,
+): [number, number, number, number, number] {
+  const s = period > 0 ? period : 1;
+  const x = u * s;
+  const y = v * s;
+
+  // Two-stage domain warping for sinuous geological strata flow
+  const wx1 = marbleFbm(x + 1.3, y + 4.7, 4, period, seed + 11);
+  const wy1 = marbleFbm(x + 5.9, y + 2.1, 4, period, seed + 23);
+  const wx2 = marbleFbm(x + wx1 * 2.15 + 3.2, y + wy1 * 2.15 + 1.4, 4, period, seed + 37);
+  const wy2 = marbleFbm(x + wx1 * 2.15 + 7.1, y + wy1 * 2.15 + 6.3, 4, period, seed + 53);
+
+  // Soft translucent alabaster / warm-cool mineral body clouding
+  const cloud = marbleFbm(x + wx2 * 1.4, y + wy2 * 1.4, 4, period, seed + 71);
+  const baseMix = Math.min(1, Math.max(0, (cloud - 0.18) * 1.45));
+  // Alabaster ivory-white (#f4f1ea) blending softly into cool dove-grey mineral cloud (#d5d3cf)
+  let r = 244 - baseMix * 31 + toneShift;
+  let g = 241 - baseMix * 32 + toneShift;
+  let b = 234 - baseMix * 28 + toneShift;
+
+  // Diagonal primary Calacatta fracture vein (broad smoky halo + crisp graphite core)
+  const diagCoord = (u * 1.15 + v * 0.72) * Math.PI * 2;
+  const veinWave1 = Math.sin(diagCoord + wx2 * 5.8 + wy2 * 2.6);
+  const ridge1 = 1 - Math.abs(veinWave1);
+  const halo1 = Math.pow(Math.max(0, ridge1), 4.0);
+  const midVein1 = Math.pow(Math.max(0, ridge1), 10.5);
+  const coreVein1 = Math.pow(Math.max(0, ridge1), 22.0);
+
+  // Secondary crossing fine branching tributary vein
+  const diag2 = (u * 0.55 - v * 1.45) * Math.PI * 2;
+  const veinWave2 = Math.sin(diag2 + wy1 * 4.9 + wx2 * 3.4);
+  const ridge2 = 1 - Math.abs(veinWave2);
+  const branchMask = Math.max(0, Math.min(1, (marbleFbm(x * 1.3, y * 1.3, 3, period, seed + 101) - 0.34) * 2.8));
+  const fineVein2 = Math.pow(Math.max(0, ridge2), 18.5) * branchMask;
+
+  // Subtle smoky slate-grey halo (#a9aeb8)
+  r = r * (1 - halo1 * 0.36) + 166 * (halo1 * 0.36);
+  g = g * (1 - halo1 * 0.36) + 170 * (halo1 * 0.36);
+  b = b * (1 - halo1 * 0.36) + 178 * (halo1 * 0.36);
+
+  // Medium cool-taupe mineral wash (#7f7e84)
+  r = r * (1 - midVein1 * 0.52) + 122 * (midVein1 * 0.52);
+  g = g * (1 - midVein1 * 0.52) + 121 * (midVein1 * 0.52);
+  b = b * (1 - midVein1 * 0.52) + 128 * (midVein1 * 0.52);
+
+  // Sharp charcoal-graphite mineral fissure (#3d3c43)
+  const fissure = Math.min(1, coreVein1 * 0.95 + fineVein2 * 0.78);
+  r = r * (1 - fissure * 0.74) + 61 * (fissure * 0.74);
+  g = g * (1 - fissure * 0.74) + 60 * (fissure * 0.74);
+  b = b * (1 - fissure * 0.74) + 67 * (fissure * 0.74);
+
+  // Authentic sparse champagne-gold Calacatta Oro mineral seams tucked along natural pockets
+  const goldPocket = Math.max(0, Math.min(1, (marbleFbm(x + 9.2, y + 3.4, 3, period, seed + 131) - 0.44) * 3.1));
+  const goldVein = Math.pow(Math.max(0, ridge1), 16.0) * goldPocket * goldRichness;
+  const goldFine = Math.pow(Math.max(0, ridge2), 26.0) * Math.max(0, 1 - goldPocket * 0.5) * 0.65 * goldRichness;
+  const gAmt = Math.min(0.88, goldVein * 0.95 + goldFine * 0.7);
+  r = r * (1 - gAmt) + 214 * gAmt;
+  g = g * (1 - gAmt) + 172 * gAmt;
+  b = b * (1 - gAmt) + 84 * gAmt;
+
+  // Fine calcite crystal micro-grain
+  const grain = (marbleHash2(Math.floor(u * 512), Math.floor(v * 512), seed + 199) - 0.5) * 4.5;
+  r += grain;
+  g += grain;
+  b += grain;
+
+  // Height & roughness map values (gleaming mirror stone ~26, mineral veins slightly rougher ~78)
+  const height = 220 - fissure * 42 - midVein1 * 14 + gAmt * 8 + grain * 0.8;
+  const rough = 26 + fissure * 64 + midVein1 * 24 + halo1 * 14 + gAmt * 30;
+  return [clampByte(r), clampByte(g), clampByte(b), clampByte(height), clampByte(rough)];
+}
+
+/**
+ * Ad-exclusive VIP RARE Floor: Grand bookmatched Calacatta Gold Italian marble slabs with slim brushed-brass inlays.
  */
 function createRareMarbleFloorSet(anisotropy: number): PairedTextureSet {
   const size = 512;
-  return makePairedCanvas(
-    size,
-    (ctx, s) => {
-      const baseGrad = ctx.createLinearGradient(0, 0, s, s);
-      baseGrad.addColorStop(0, '#f7f2e7');
-      baseGrad.addColorStop(0.5, '#ede4d4');
-      baseGrad.addColorStop(1, '#f4ede0');
-      ctx.fillStyle = baseGrad;
-      ctx.fillRect(0, 0, s, s);
+  const tile = 256; // Grand 2×2 palace-scale slabs per repeat (4×4 across the room)
 
-      // Subtle marble slab checkerboard tone shift
-      const tile = 128;
-      for (let y = 0; y < s; y += tile) {
-        for (let x = 0; x < s; x += tile) {
-          const alt = ((x / tile) + (y / tile)) % 2 === 0;
-          ctx.fillStyle = alt ? 'rgba(255,252,245,0.42)' : 'rgba(222,210,192,0.28)';
-          ctx.fillRect(x, y, tile, tile);
-        }
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = size;
+  colorCanvas.height = size;
+  const cCtx = colorCanvas.getContext('2d')!;
+  const cImg = cCtx.createImageData(size, size);
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext('2d')!;
+  const bImg = bCtx.createImageData(size, size);
+
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  const rCtx = roughCanvas.getContext('2d')!;
+  const rImg = rCtx.createImageData(size, size);
+
+  const cd = cImg.data;
+  const bd = bImg.data;
+  const rd = rImg.data;
+
+  // Bookmatched symmetry across adjacent slabs with gentle natural quarry tone shift
+  const slabToneShifts = [2.5, -3.5, -2.0, 3.0];
+  const slabSeeds = [17, 17, 17, 17]; // bookmatched veins meeting seamlessly at slab centers!
+
+  for (let py = 0; py < size; py++) {
+    const sy = Math.floor(py / tile);
+    const ly = py - sy * tile;
+    const fy = ly / (tile - 1);
+    // Bookmatch vertical mirror on row 1
+    const vNorm = sy === 1 ? 1 - fy : fy;
+
+    for (let px = 0; px < size; px++) {
+      const sx = Math.floor(px / tile);
+      const lx = px - sx * tile;
+      const fx = lx / (tile - 1);
+      // Bookmatch horizontal mirror on col 1
+      const uNorm = sx === 1 ? 1 - fx : fx;
+
+      const sIdx = sy * 2 + sx;
+      // Scale inside each slab so veins span diagonally from corner to corner cleanly
+      const [mr, mg, mb, mh, mrough] = sampleCalacattaPixel(
+        uNorm * 0.92 + 0.04,
+        vNorm * 0.92 + 0.04,
+        4,
+        slabSeeds[sIdx],
+        slabToneShifts[sIdx],
+        1.08,
+      );
+
+      let r = mr;
+      let g = mg;
+      let b = mb;
+      let h = mh;
+      let rough = mrough;
+
+      // Distance to nearest slab edge for precision chamfered bevel + slim brushed-brass inlay
+      const dx = Math.min(lx, tile - 1 - lx);
+      const dy = Math.min(ly, tile - 1 - ly);
+      const edgeDist = Math.min(dx, dy);
+
+      if (edgeDist < 2) {
+        // Slim architectural brushed-brass inlay strip (metallic champagne sheen)
+        const brush = Math.sin((px + py) * 0.45) * 10;
+        r = clampByte(208 + brush);
+        g = clampByte(170 + brush * 0.8);
+        b = clampByte(88 + brush * 0.4);
+        h = edgeDist === 0 ? 158 : 196;
+        rough = 72;
+      } else if (edgeDist < 5) {
+        // Subtle recessed stone bevel catching specular highlight
+        const bevelDark = edgeDist === 2 ? 0.82 : edgeDist === 3 ? 0.90 : 0.96;
+        r = clampByte(r * bevelDark);
+        g = clampByte(g * bevelDark);
+        b = clampByte(b * bevelDark);
+        h = clampByte(h - (5 - edgeDist) * 16);
+        rough = clampByte(rough + (5 - edgeDist) * 26);
       }
 
-      // Organic flowing grey-taupe & shimmering gold marble veining
-      for (let i = 0; i < 18; i++) {
-        const isGold = i % 3 === 0;
-        ctx.strokeStyle = isGold
-          ? `rgba(214, 168, 68, ${0.22 + (i % 4) * 0.08})`
-          : `rgba(148, 138, 128, ${0.14 + (i % 3) * 0.07})`;
-        ctx.lineWidth = isGold ? 1.8 : 2.6 - (i % 2) * 0.8;
-        ctx.beginPath();
-        let px = ((i * 89) % s);
-        let py = ((i * 53) % s);
-        ctx.moveTo(px, py);
-        for (let seg = 0; seg < 5; seg++) {
-          const cx = px + Math.sin(i * 1.9 + seg * 1.4) * 65 + 45;
-          const cy = py + Math.cos(i * 1.3 + seg * 1.2) * 52 + 30;
-          px += 82;
-          py += Math.sin(i + seg) * 44 + 18;
-          ctx.quadraticCurveTo(cx, cy, px, py);
-        }
-        ctx.stroke();
-      }
+      const idx = (py * size + px) * 4;
+      cd[idx] = r;
+      cd[idx + 1] = g;
+      cd[idx + 2] = b;
+      cd[idx + 3] = 255;
 
-      // Precision brushed-gold inlay grid lines & corner diamond cabochons
-      ctx.strokeStyle = 'rgba(218, 174, 68, 0.78)';
-      ctx.lineWidth = 3.2;
-      for (let y = 0; y <= s; y += tile) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(s, y);
-        ctx.stroke();
-      }
-      for (let x = 0; x <= s; x += tile) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, s);
-        ctx.stroke();
-      }
-      // Corner diamonds
-      for (let y = 0; y <= s; y += tile) {
-        for (let x = 0; x <= s; x += tile) {
-          ctx.fillStyle = '#e5b94c';
-          ctx.beginPath();
-          ctx.moveTo(x, y - 12);
-          ctx.lineTo(x + 12, y);
-          ctx.lineTo(x, y + 12);
-          ctx.lineTo(x - 12, y);
-          ctx.closePath();
-          ctx.fill();
-          ctx.fillStyle = '#fff5cf';
-          ctx.beginPath();
-          ctx.arc(x, y, 3.2, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-    },
-    (ctx, s) => {
-      ctx.fillStyle = '#d4d4d4';
-      ctx.fillRect(0, 0, s, s);
-      const tile = 128;
-      ctx.strokeStyle = '#7c7c7c';
-      ctx.lineWidth = 3.5;
-      for (let y = 0; y <= s; y += tile) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(s, y);
-        ctx.stroke();
-      }
-      for (let x = 0; x <= s; x += tile) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, s);
-        ctx.stroke();
-      }
-    },
-    (ctx, s) => {
-      // Mirror-polished slabs (very low roughness) with matte-gold inlay seams
-      ctx.fillStyle = '#222222';
-      ctx.fillRect(0, 0, s, s);
-      const tile = 128;
-      ctx.strokeStyle = '#6e6e6e';
-      ctx.lineWidth = 4;
-      for (let y = 0; y <= s; y += tile) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(s, y);
-        ctx.stroke();
-      }
-      for (let x = 0; x <= s; x += tile) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, s);
-        ctx.stroke();
-      }
-    },
-    2,
-    2,
-    anisotropy,
-  );
+      bd[idx] = h;
+      bd[idx + 1] = h;
+      bd[idx + 2] = h;
+      bd[idx + 3] = 255;
+
+      rd[idx] = rough;
+      rd[idx + 1] = rough;
+      rd[idx + 2] = rough;
+      rd[idx + 3] = 255;
+    }
+  }
+
+  cCtx.putImageData(cImg, 0, 0);
+  bCtx.putImageData(bImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+
+  // Delicate architectural brass diamond medallions at slab intersections
+  for (let y = 0; y <= size; y += tile) {
+    for (let x = 0; x <= size; x += tile) {
+      const grad = cCtx.createLinearGradient(x - 10, y - 10, x + 10, y + 10);
+      grad.addColorStop(0, '#f2d98c');
+      grad.addColorStop(0.5, '#c89b3c');
+      grad.addColorStop(1, '#f7e5a8');
+      cCtx.fillStyle = grad;
+      cCtx.beginPath();
+      cCtx.moveTo(x, y - 11);
+      cCtx.lineTo(x + 11, y);
+      cCtx.lineTo(x, y + 11);
+      cCtx.lineTo(x - 11, y);
+      cCtx.closePath();
+      cCtx.fill();
+
+      cCtx.fillStyle = '#f8f6f0';
+      cCtx.beginPath();
+      cCtx.moveTo(x, y - 5.5);
+      cCtx.lineTo(x + 5.5, y);
+      cCtx.lineTo(x, y + 5.5);
+      cCtx.lineTo(x - 5.5, y);
+      cCtx.closePath();
+      cCtx.fill();
+
+      bCtx.fillStyle = '#d2d2d2';
+      bCtx.beginPath();
+      bCtx.moveTo(x, y - 11);
+      bCtx.lineTo(x + 11, y);
+      bCtx.lineTo(x, y + 11);
+      bCtx.lineTo(x - 11, y);
+      bCtx.closePath();
+      bCtx.fill();
+
+      rCtx.fillStyle = '#383838';
+      rCtx.beginPath();
+      rCtx.moveTo(x, y - 11);
+      rCtx.lineTo(x + 11, y);
+      rCtx.lineTo(x, y + 11);
+      rCtx.lineTo(x - 11, y);
+      rCtx.closePath();
+      rCtx.fill();
+    }
+  }
+
+  const wrapSetup = (canvas: HTMLCanvasElement, isColor: boolean): THREE.CanvasTexture => {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(2, 2);
+    tex.anisotropy = anisotropy;
+    if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  };
+
+  return {
+    map: wrapSetup(colorCanvas, true),
+    bumpMap: wrapSetup(bumpCanvas, false),
+    roughnessMap: wrapSetup(roughCanvas, false),
+  };
+}
+
+/**
+ * Seamless un-tiled Calacatta Gold Italian marble texture set for sculptural objects
+ * (the ad-exclusive Marble Fireplace and Golden Cheese Fountain pedestal).
+ */
+function createRareMarbleObjectSet(anisotropy: number): PairedTextureSet {
+  const size = 256;
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = size;
+  colorCanvas.height = size;
+  const cCtx = colorCanvas.getContext('2d')!;
+  const cImg = cCtx.createImageData(size, size);
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext('2d')!;
+  const bImg = bCtx.createImageData(size, size);
+
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  const rCtx = roughCanvas.getContext('2d')!;
+  const rImg = rCtx.createImageData(size, size);
+
+  for (let py = 0; py < size; py++) {
+    const v = py / size;
+    for (let px = 0; px < size; px++) {
+      const u = px / size;
+      const [r, g, b, h, rough] = sampleCalacattaPixel(u, v, 4, 83, 2.0, 0.92);
+      const idx = (py * size + px) * 4;
+      cImg.data[idx] = r;
+      cImg.data[idx + 1] = g;
+      cImg.data[idx + 2] = b;
+      cImg.data[idx + 3] = 255;
+
+      bImg.data[idx] = h;
+      bImg.data[idx + 1] = h;
+      bImg.data[idx + 2] = h;
+      bImg.data[idx + 3] = 255;
+
+      rImg.data[idx] = rough;
+      rImg.data[idx + 1] = rough;
+      rImg.data[idx + 2] = rough;
+      rImg.data[idx + 3] = 255;
+    }
+  }
+  cCtx.putImageData(cImg, 0, 0);
+  bCtx.putImageData(bImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+
+  const wrapSetup = (canvas: HTMLCanvasElement, isColor: boolean): THREE.CanvasTexture => {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(1, 1);
+    tex.anisotropy = anisotropy;
+    if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  };
+
+  return {
+    map: wrapSetup(colorCanvas, true),
+    bumpMap: wrapSetup(bumpCanvas, false),
+    roughnessMap: wrapSetup(roughCanvas, false),
+  };
 }
 
 /**
@@ -966,6 +1212,7 @@ export class MouseHomeScene {
   private currentOwnedLamp = false;
   // Ad-exclusive VIP RARE luxury upgrades
   private rareFloorSet!: PairedTextureSet;
+  private rareMarbleObjSet!: PairedTextureSet;
   private rareWallSet!: PairedTextureSet;
   private rareSapphireRugTex!: THREE.CanvasTexture;
   private rareFloorActive = false;
@@ -1245,10 +1492,11 @@ export class MouseHomeScene {
     this.floorSets = createFloorSets(aniso);
     this.wallSets = createWallSets(aniso);
     this.rareFloorSet = createRareMarbleFloorSet(aniso);
+    this.rareMarbleObjSet = createRareMarbleObjectSet(aniso);
     this.rareWallSet = createRareEmeraldWallSet(aniso);
     this.rareSapphireRugTex = createRugTexture({ base: '#152e58', border: '#ecc154', accent: '#fff0ad' });
     this.disposables.push(this.rareSapphireRugTex);
-    for (const s of [...this.floorSets, ...this.wallSets, this.rareFloorSet, this.rareWallSet]) {
+    for (const s of [...this.floorSets, ...this.wallSets, this.rareFloorSet, this.rareMarbleObjSet, this.rareWallSet]) {
       this.disposables.push(s.map, s.bumpMap, s.roughnessMap);
     }
 
@@ -1289,12 +1537,14 @@ export class MouseHomeScene {
     floorMesh.receiveShadow = true;
     this.roomRoot.add(floorMesh);
 
-    // Golden luxury perimeter trim revealed at Floor Lv3
+    // Stepped champagne-brass perimeter molding tucked cleanly BELOW the floor slab top (+0.025)
+    // (previously centered at y=0 height=0.07 -> top +0.035, burying the entire marble / Lv.3 floor!)
     this.floorTrim = new THREE.Mesh(
-      this.trackG(new RoundedBoxGeometry(ROOM_HALF_W * 2 + 0.16, 0.07, ROOM_HALF_D * 2 + 0.16, 2, 0.02)),
-      this.trackM(new THREE.MeshStandardMaterial({ color: 0xe0b242, roughness: 0.24, metalness: 0.82 })),
+      this.trackG(new RoundedBoxGeometry(ROOM_HALF_W * 2 + 0.28, 0.048, ROOM_HALF_D * 2 + 0.28, 2, 0.016)),
+      this.trackM(new THREE.MeshStandardMaterial({ color: 0xd4b26a, roughness: 0.28, metalness: 0.85 })),
     );
-    this.floorTrim.position.set(0, 0.0, 0);
+    this.floorTrim.position.set(0, -0.008, 0);
+    this.floorTrim.receiveShadow = true;
     this.floorTrim.visible = false;
     this.roomRoot.add(this.floorTrim);
 
@@ -2779,10 +3029,15 @@ export class MouseHomeScene {
 
     const marbleMat = this.trackM(
       new THREE.MeshPhysicalMaterial({
-        color: 0xf4eee4,
-        roughness: 0.18,
-        clearcoat: 0.82,
-        clearcoatRoughness: 0.12,
+        color: 0xffffff,
+        map: this.rareMarbleObjSet.map,
+        bumpMap: this.rareMarbleObjSet.bumpMap,
+        bumpScale: 0.014,
+        roughnessMap: this.rareMarbleObjSet.roughnessMap,
+        roughness: 0.72,
+        metalness: 0.04,
+        clearcoat: 0.96,
+        clearcoatRoughness: 0.06,
       }),
     );
     const ironMat = this.trackM(
@@ -2937,10 +3192,15 @@ export class MouseHomeScene {
 
     const marbleMat = this.trackM(
       new THREE.MeshPhysicalMaterial({
-        color: 0xf6f0e4,
-        roughness: 0.16,
-        clearcoat: 0.88,
-        clearcoatRoughness: 0.1,
+        color: 0xffffff,
+        map: this.rareMarbleObjSet.map,
+        bumpMap: this.rareMarbleObjSet.bumpMap,
+        bumpScale: 0.014,
+        roughnessMap: this.rareMarbleObjSet.roughnessMap,
+        roughness: 0.70,
+        metalness: 0.04,
+        clearcoat: 0.98,
+        clearcoatRoughness: 0.05,
       }),
     );
     const cheeseLiquidMat = this.trackM(
@@ -3267,10 +3527,12 @@ export class MouseHomeScene {
     if (rareFloorActive) {
       this.floorMat.map = this.rareFloorSet.map;
       this.floorMat.bumpMap = this.rareFloorSet.bumpMap;
-      this.floorMat.bumpScale = 0.016;
+      this.floorMat.bumpScale = 0.024;
       this.floorMat.roughnessMap = this.rareFloorSet.roughnessMap;
-      this.floorMat.roughness = 0.14;
-      this.floorMat.clearcoat = 0.92;
+      this.floorMat.roughness = 0.72;
+      this.floorMat.metalness = 0.08;
+      this.floorMat.clearcoat = 1.0;
+      this.floorMat.clearcoatRoughness = 0.045;
       this.floorMat.needsUpdate = true;
       this.floorTrim.visible = true;
       this.rugMat.map = this.rareSapphireRugTex;
@@ -3282,7 +3544,9 @@ export class MouseHomeScene {
       this.floorMat.bumpScale = [0.065, 0.04, 0.028, 0.02][floorLv];
       this.floorMat.roughnessMap = fSet.roughnessMap;
       this.floorMat.roughness = [0.96, 0.8, 0.52, 0.28][floorLv];
+      this.floorMat.metalness = 0.02;
       this.floorMat.clearcoat = [0.0, 0.06, 0.26, 0.62][floorLv];
+      this.floorMat.clearcoatRoughness = 0.35;
       this.floorMat.needsUpdate = true;
       this.floorTrim.visible = floorLv >= 3;
       this.rugMat.map = this.rugTexs[floorLv];
