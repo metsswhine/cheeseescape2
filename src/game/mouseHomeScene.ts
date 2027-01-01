@@ -6,6 +6,7 @@ import { createTaperedTubeGeometry } from './geometryCraft';
 import {
   getHouseCompletionCount,
   HOUSE_ITEMS,
+  RARE_UPGRADES,
   type HouseCategory,
 } from './houseData';
 import {
@@ -19,7 +20,7 @@ import {
 } from './mouseDialogue';
 import { buildHousePlant, type HousePlantRig } from './housePlant';
 import { MouseCharacter } from './mouseCharacter';
-import type { ProgressData } from './progress';
+import { isRareSlotActive, isRareUnlocked, type ProgressData } from './progress';
 import type { CheeseAttachConfig, MouseId } from './types';
 import type { ProceduralTextureSet } from './textures';
 
@@ -648,6 +649,231 @@ function createWallSets(anisotropy: number): PairedTextureSet[] {
   return [lv0, lv1, lv2, lv3];
 }
 
+/**
+ * Ad-exclusive VIP RARE Floor: Polished ivory Carrara marble with champagne-gold veins & diamond brass inlays.
+ */
+function createRareMarbleFloorSet(anisotropy: number): PairedTextureSet {
+  const size = 512;
+  return makePairedCanvas(
+    size,
+    (ctx, s) => {
+      const baseGrad = ctx.createLinearGradient(0, 0, s, s);
+      baseGrad.addColorStop(0, '#f7f2e7');
+      baseGrad.addColorStop(0.5, '#ede4d4');
+      baseGrad.addColorStop(1, '#f4ede0');
+      ctx.fillStyle = baseGrad;
+      ctx.fillRect(0, 0, s, s);
+
+      // Subtle marble slab checkerboard tone shift
+      const tile = 128;
+      for (let y = 0; y < s; y += tile) {
+        for (let x = 0; x < s; x += tile) {
+          const alt = ((x / tile) + (y / tile)) % 2 === 0;
+          ctx.fillStyle = alt ? 'rgba(255,252,245,0.42)' : 'rgba(222,210,192,0.28)';
+          ctx.fillRect(x, y, tile, tile);
+        }
+      }
+
+      // Organic flowing grey-taupe & shimmering gold marble veining
+      for (let i = 0; i < 18; i++) {
+        const isGold = i % 3 === 0;
+        ctx.strokeStyle = isGold
+          ? `rgba(214, 168, 68, ${0.22 + (i % 4) * 0.08})`
+          : `rgba(148, 138, 128, ${0.14 + (i % 3) * 0.07})`;
+        ctx.lineWidth = isGold ? 1.8 : 2.6 - (i % 2) * 0.8;
+        ctx.beginPath();
+        let px = ((i * 89) % s);
+        let py = ((i * 53) % s);
+        ctx.moveTo(px, py);
+        for (let seg = 0; seg < 5; seg++) {
+          const cx = px + Math.sin(i * 1.9 + seg * 1.4) * 65 + 45;
+          const cy = py + Math.cos(i * 1.3 + seg * 1.2) * 52 + 30;
+          px += 82;
+          py += Math.sin(i + seg) * 44 + 18;
+          ctx.quadraticCurveTo(cx, cy, px, py);
+        }
+        ctx.stroke();
+      }
+
+      // Precision brushed-gold inlay grid lines & corner diamond cabochons
+      ctx.strokeStyle = 'rgba(218, 174, 68, 0.78)';
+      ctx.lineWidth = 3.2;
+      for (let y = 0; y <= s; y += tile) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(s, y);
+        ctx.stroke();
+      }
+      for (let x = 0; x <= s; x += tile) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, s);
+        ctx.stroke();
+      }
+      // Corner diamonds
+      for (let y = 0; y <= s; y += tile) {
+        for (let x = 0; x <= s; x += tile) {
+          ctx.fillStyle = '#e5b94c';
+          ctx.beginPath();
+          ctx.moveTo(x, y - 12);
+          ctx.lineTo(x + 12, y);
+          ctx.lineTo(x, y + 12);
+          ctx.lineTo(x - 12, y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#fff5cf';
+          ctx.beginPath();
+          ctx.arc(x, y, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    },
+    (ctx, s) => {
+      ctx.fillStyle = '#d4d4d4';
+      ctx.fillRect(0, 0, s, s);
+      const tile = 128;
+      ctx.strokeStyle = '#7c7c7c';
+      ctx.lineWidth = 3.5;
+      for (let y = 0; y <= s; y += tile) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(s, y);
+        ctx.stroke();
+      }
+      for (let x = 0; x <= s; x += tile) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, s);
+        ctx.stroke();
+      }
+    },
+    (ctx, s) => {
+      // Mirror-polished slabs (very low roughness) with matte-gold inlay seams
+      ctx.fillStyle = '#222222';
+      ctx.fillRect(0, 0, s, s);
+      const tile = 128;
+      ctx.strokeStyle = '#6e6e6e';
+      ctx.lineWidth = 4;
+      for (let y = 0; y <= s; y += tile) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(s, y);
+        ctx.stroke();
+      }
+      for (let x = 0; x <= s; x += tile) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, s);
+        ctx.stroke();
+      }
+    },
+    2,
+    2,
+    anisotropy,
+  );
+}
+
+/**
+ * Ad-exclusive VIP RARE Wall: Deep royal emerald velvet damask with ebony-mahogany boiserie & 24K gold molding.
+ */
+function createRareEmeraldWallSet(anisotropy: number): PairedTextureSet {
+  const size = 512;
+  return makePairedCanvas(
+    size,
+    (ctx, s) => {
+      const wg = ctx.createLinearGradient(0, 0, 0, s - 160);
+      wg.addColorStop(0, '#0f3b32');
+      wg.addColorStop(0.55, '#154f43');
+      wg.addColorStop(1, '#0d322a');
+      ctx.fillStyle = wg;
+      ctx.fillRect(0, 0, s, s - 160);
+
+      // Ornate gold damask lattice & tiny botanical fleur motifs
+      for (let y = 0; y < s - 160; y += 64) {
+        for (let x = 0; x < s; x += 64) {
+          ctx.strokeStyle = 'rgba(236, 194, 86, 0.36)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(x + 32, y + 4);
+          ctx.lineTo(x + 60, y + 32);
+          ctx.lineTo(x + 32, y + 60);
+          ctx.lineTo(x + 4, y + 32);
+          ctx.closePath();
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(248, 214, 118, 0.28)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(x + 32, y + 18);
+          ctx.quadraticCurveTo(x + 42, y + 24, x + 32, y + 32);
+          ctx.quadraticCurveTo(x + 22, y + 24, x + 32, y + 18);
+          ctx.moveTo(x + 32, y + 46);
+          ctx.quadraticCurveTo(x + 42, y + 40, x + 32, y + 32);
+          ctx.quadraticCurveTo(x + 22, y + 40, x + 32, y + 46);
+          ctx.stroke();
+
+          ctx.fillStyle = 'rgba(255, 224, 128, 0.42)';
+          ctx.beginPath();
+          ctx.arc(x + 32, y + 32, 3.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Rich dark espresso-mahogany boiserie wainscoting
+      const bg = ctx.createLinearGradient(0, s - 160, 0, s);
+      bg.addColorStop(0, '#361b14');
+      bg.addColorStop(1, '#200f0b');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, s - 160, s, 160);
+
+      // Gleaming 24K double gold cornice & baseboard molding
+      ctx.fillStyle = '#ecc154';
+      ctx.fillRect(0, s - 166, s, 9);
+      ctx.fillStyle = '#fff0a8';
+      ctx.fillRect(0, s - 164, s, 2.5);
+      ctx.fillStyle = '#d49d30';
+      ctx.fillRect(0, s - 22, s, 8);
+      ctx.fillRect(0, 0, s, 8);
+      ctx.fillStyle = '#f5d273';
+      ctx.fillRect(0, 8, s, 3);
+
+      // Recessed double gold-framed wainscoting panels
+      for (let x = 14; x < s; x += 96) {
+        ctx.fillStyle = '#27120d';
+        ctx.fillRect(x, s - 138, 70, 98);
+        ctx.strokeStyle = '#ecc154';
+        ctx.lineWidth = 2.6;
+        ctx.strokeRect(x, s - 138, 70, 98);
+        ctx.strokeStyle = 'rgba(245, 208, 108, 0.52)';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(x + 7, s - 131, 56, 84);
+      }
+    },
+    (ctx, s) => {
+      ctx.fillStyle = '#8b8b8b';
+      ctx.fillRect(0, 0, s, s - 160);
+      ctx.fillStyle = '#d6d6d6';
+      ctx.fillRect(0, s - 160, s, 160);
+      for (let x = 14; x < s; x += 96) {
+        ctx.fillStyle = '#6c6c6c';
+        ctx.fillRect(x + 5, s - 133, 60, 88);
+      }
+    },
+    (ctx, s) => {
+      // Soft satin-velvet wall + glossy carved mahogany & gleaming gold trim
+      ctx.fillStyle = '#929292';
+      ctx.fillRect(0, 0, s, s - 160);
+      ctx.fillStyle = '#4a4a4a';
+      ctx.fillRect(0, s - 160, s, 160);
+      ctx.fillStyle = '#2a2a2a';
+      ctx.fillRect(0, s - 166, s, 9);
+    },
+    2,
+    1,
+    anisotropy,
+  );
+}
+
 function createRugTexture(colors: { base: string; border: string; accent: string }): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 512;
@@ -732,6 +958,24 @@ export class MouseHomeScene {
   private terrariumGlassMat!: THREE.MeshPhysicalMaterial;
   private currentLightLv = 0;
   private currentOwnedLamp = false;
+  // Ad-exclusive VIP RARE luxury upgrades
+  private rareFloorSet!: PairedTextureSet;
+  private rareWallSet!: PairedTextureSet;
+  private rareSapphireRugTex!: THREE.CanvasTexture;
+  private rareFloorActive = false;
+  private rareWallActive = false;
+  private rareLightingActive = false;
+  private rareAuroraGroup = new THREE.Group();
+  private rareAuroraChandelier = new THREE.Group();
+  private rareAuroraStars: { obj: THREE.Object3D; baseY: number; phase: number }[] = [];
+  private rareStardustPoints!: THREE.Points;
+  private rareFireplaceGroup = new THREE.Group();
+  private rareFireplaceLight!: THREE.PointLight;
+  private rareFireFlames: THREE.Mesh[] = [];
+  private rareFountainGroup = new THREE.Group();
+  private rareFountainCrown!: THREE.Object3D;
+  private rareFountainStreams: THREE.Mesh[] = [];
+  private rareFountainBubbles: { mesh: THREE.Mesh; baseAngle: number; radius: number; speed: number; phase: number }[] = [];
   // 3-minute day/night cycle (start in bright cozy morning-day!) + gentle rain showers
   private dayTime = 0.24;
   private weatherClock = 12;
@@ -994,7 +1238,11 @@ export class MouseHomeScene {
     this.aniso = aniso;
     this.floorSets = createFloorSets(aniso);
     this.wallSets = createWallSets(aniso);
-    for (const s of [...this.floorSets, ...this.wallSets]) {
+    this.rareFloorSet = createRareMarbleFloorSet(aniso);
+    this.rareWallSet = createRareEmeraldWallSet(aniso);
+    this.rareSapphireRugTex = createRugTexture({ base: '#152e58', border: '#ecc154', accent: '#fff0ad' });
+    this.disposables.push(this.rareSapphireRugTex);
+    for (const s of [...this.floorSets, ...this.wallSets, this.rareFloorSet, this.rareWallSet]) {
       this.disposables.push(s.map, s.bumpMap, s.roughnessMap);
     }
 
@@ -1170,7 +1418,7 @@ export class MouseHomeScene {
     }
     this.roomRoot.add(this.peelingStrips);
 
-    // Recessed cozy arched window with mullions, windowsill & LIVE animated sky canvas!
+    // Recessed cozy arched window with windowsill & LIVE animated sky canvas!
     const winGroup = new THREE.Group();
     winGroup.position.set(-0.2, 2.82, -ROOM_HALF_D + 0.05);
     const winOuter = new THREE.Mesh(this.trackG(new RoundedBoxGeometry(2.5, 1.98, 0.16, 2, 0.04)), trimMat);
@@ -1192,11 +1440,9 @@ export class MouseHomeScene {
     this.drawWindowSky(0.24, 0, 0);
     const winPane = new THREE.Mesh(this.trackG(new THREE.PlaneGeometry(2.14, 1.62)), this.windowPaneMat);
     winPane.position.z = 0.09;
-    const barV = new THREE.Mesh(this.trackG(new RoundedBoxGeometry(0.09, 1.66, 0.18, 2, 0.02)), trimMat);
-    const barH = new THREE.Mesh(this.trackG(new RoundedBoxGeometry(2.18, 0.09, 0.18, 2, 0.02)), trimMat);
     const sill = new THREE.Mesh(this.trackG(new RoundedBoxGeometry(2.74, 0.14, 0.36, 2, 0.03)), trimMat);
     sill.position.set(0, -1.0, 0.12);
-    winGroup.add(winOuter, winPane, barV, barH, sill);
+    winGroup.add(winOuter, winPane, sill);
     this.roomRoot.add(winGroup);
 
     // Soft daylight / golden-hour sunbeam shaft pouring from the window across the floor
@@ -1316,6 +1562,150 @@ export class MouseHomeScene {
     }
     this.chandelierGroup.position.set(0, 0, -0.35);
     this.roomRoot.add(this.chandelierGroup);
+
+    // === VIP RARE: Grand 2-Tier Crystal Chandelier & Starry Aurora Canopy ===
+    this.buildRareAuroraLighting();
+  }
+
+  private buildRareAuroraLighting(): void {
+    const goldMat = this.trackM(
+      new THREE.MeshStandardMaterial({
+        color: 0xf2c95d,
+        roughness: 0.16,
+        metalness: 0.92,
+      }),
+    );
+    const crystalMat = this.trackM(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xfffdf2,
+        emissive: 0xffe4a0,
+        emissiveIntensity: 0.28,
+        transparent: true,
+        opacity: 0.92,
+        roughness: 0.04,
+        clearcoat: 1.0,
+      }),
+    );
+    const pearlBulbMat = this.trackM(new THREE.MeshBasicMaterial({ color: 0xfff6d1 }));
+    const starMat = this.trackM(
+      new THREE.MeshBasicMaterial({ color: 0xffe88c }),
+    );
+    const threadMat = this.trackM(
+      new THREE.MeshBasicMaterial({ color: 0xdab254, transparent: true, opacity: 0.45 }),
+    );
+
+    // Grand 2-tier chandelier centerpiece
+    const c = this.rareAuroraChandelier;
+    c.position.set(0, 0, -0.35);
+    const canopyCap = new THREE.Mesh(this.trackG(new THREE.CylinderGeometry(0.32, 0.18, 0.12, 18)), goldMat);
+    canopyCap.position.y = 4.68;
+    const stem = new THREE.Mesh(this.trackG(new THREE.CylinderGeometry(0.045, 0.06, 1.38, 14)), goldMat);
+    stem.position.y = 4.02;
+    const centerOrb = new THREE.Mesh(this.trackG(new THREE.OctahedronGeometry(0.18, 1)), crystalMat);
+    centerOrb.position.y = 3.24;
+    const upperRing = new THREE.Mesh(this.trackG(new THREE.TorusGeometry(0.98, 0.052, 12, 36)), goldMat);
+    upperRing.rotation.x = Math.PI / 2;
+    upperRing.position.y = 3.92;
+    const lowerRing = new THREE.Mesh(this.trackG(new THREE.TorusGeometry(0.58, 0.04, 10, 28)), goldMat);
+    lowerRing.rotation.x = Math.PI / 2;
+    lowerRing.position.y = 3.5;
+    c.add(canopyCap, stem, centerOrb, upperRing, lowerRing);
+
+    const dropGeo = this.trackG(new THREE.OctahedronGeometry(0.11, 0));
+    const tinyDropGeo = this.trackG(new THREE.OctahedronGeometry(0.075, 0));
+    const bulbGeo = this.trackG(new THREE.SphereGeometry(0.09, 10, 8));
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const rx = Math.cos(a) * 0.98;
+      const rz = Math.sin(a) * 0.98;
+      const drop = new THREE.Mesh(dropGeo, crystalMat);
+      drop.position.set(rx, 3.72, rz);
+      drop.scale.set(0.85, 1.55, 0.85);
+      const b = new THREE.Mesh(bulbGeo, pearlBulbMat);
+      b.position.set(rx, 4.08, rz);
+      const spoke = new THREE.Mesh(this.trackG(new THREE.CylinderGeometry(0.015, 0.015, 0.96, 6)), goldMat);
+      spoke.rotation.z = Math.PI / 2;
+      spoke.rotation.y = -a;
+      spoke.position.set(rx * 0.5, 3.94, rz * 0.5);
+      c.add(drop, b, spoke);
+    }
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + 0.2;
+      const rx = Math.cos(a) * 0.58;
+      const rz = Math.sin(a) * 0.58;
+      const drop = new THREE.Mesh(tinyDropGeo, crystalMat);
+      drop.position.set(rx, 3.34, rz);
+      drop.scale.set(0.8, 1.6, 0.8);
+      c.add(drop);
+    }
+    this.rareAuroraGroup.add(c);
+
+    // Floating suspended stars & crystal charms across the ceiling canopy
+    const starShape = new THREE.Shape();
+    for (let i = 0; i < 10; i++) {
+      const ang = (i / 10) * Math.PI * 2 - Math.PI / 2;
+      const rad = i % 2 === 0 ? 0.14 : 0.06;
+      if (i === 0) starShape.moveTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+      else starShape.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+    }
+    starShape.closePath();
+    const starGeo = this.trackG(new THREE.ExtrudeGeometry(starShape, { depth: 0.035, bevelEnabled: false }));
+    starGeo.center();
+
+    const moonGeo = this.trackG(new THREE.TorusGeometry(0.15, 0.042, 8, 18, Math.PI * 1.45));
+    const starCoords: [number, number, number, boolean][] = [
+      [-3.8, 4.12, -2.5, true],
+      [-2.8, 3.85, -1.3, false],
+      [-1.9, 4.22, -2.8, false],
+      [-1.1, 3.98, 1.5, false],
+      [1.3, 4.15, 1.4, true],
+      [2.3, 3.9, -2.6, false],
+      [3.5, 4.1, -1.6, false],
+      [4.1, 3.85, 0.7, false],
+      [-3.9, 3.92, 1.1, false],
+      [0.1, 4.28, -2.9, false],
+      [2.6, 4.02, 2.1, false],
+      [-2.5, 4.05, 2.0, true],
+    ];
+    starCoords.forEach(([sx, sy, sz, isMoon], idx) => {
+      const holder = new THREE.Group();
+      holder.position.set(sx, sy, sz);
+      const charm = new THREE.Mesh(isMoon ? moonGeo : starGeo, isMoon ? goldMat : starMat);
+      charm.rotation.y = idx * 0.6;
+      if (isMoon) charm.rotation.z = 0.6;
+      const lineLen = Math.max(0.2, 4.72 - sy);
+      const thread = new THREE.Mesh(this.trackG(new THREE.CylinderGeometry(0.008, 0.008, lineLen, 4)), threadMat);
+      thread.position.y = lineLen * 0.5;
+      holder.add(charm, thread);
+      this.rareAuroraGroup.add(holder);
+      this.rareAuroraStars.push({ obj: holder, baseY: sy, phase: idx * 0.85 });
+    });
+
+    // Shimmering champagne-gold stardust motes floating upward throughout the room
+    const count = 42;
+    const pos = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * (ROOM_HALF_W * 1.85);
+      pos[i * 3 + 1] = 0.5 + Math.random() * (WALL_H - 0.8);
+      pos[i * 3 + 2] = (Math.random() - 0.5) * (ROOM_HALF_D * 1.85);
+    }
+    const dustGeo = this.trackG(new THREE.BufferGeometry());
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const dustMat = this.trackM(
+      new THREE.PointsMaterial({
+        color: 0xffe696,
+        size: 0.13,
+        transparent: true,
+        opacity: 0.82,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    this.rareStardustPoints = new THREE.Points(dustGeo, dustMat);
+    this.rareAuroraGroup.add(this.rareStardustPoints);
+
+    this.rareAuroraGroup.visible = false;
+    this.roomRoot.add(this.rareAuroraGroup);
   }
 
   private buildTerrariumDioramaDetails(): void {
@@ -2365,6 +2755,311 @@ export class MouseHomeScene {
     this.toyBall.position.set(0.58, 0.24, 0.26);
     toy.add(this.toyBall);
     addGroup('toy', toy, 1.85, 0, 1.9);
+
+    // === VIP RARE FURNITURE: Gilded Marble Fireplace (黄金装飾の大理石暖炉) ===
+    this.buildRareFireplace(addGroup, addContactShadow, goldMat);
+
+    // === VIP RARE DECORATION: 3-Tier Golden Cheese Fountain (黄金の3段チーズ噴水) ===
+    this.buildRareCheeseFountain(addGroup, addContactShadow, goldMat);
+  }
+
+  private buildRareFireplace(
+    addGroup: (id: string, grp: THREE.Group, x: number, y: number, z: number) => void,
+    addContactShadow: (grp: THREE.Group, sx: number, sz: number) => void,
+    goldMat: THREE.MeshStandardMaterial,
+  ): void {
+    const grp = new THREE.Group();
+    addContactShadow(grp, 1.75, 1.05);
+
+    const marbleMat = this.trackM(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xf4eee4,
+        roughness: 0.18,
+        clearcoat: 0.82,
+        clearcoatRoughness: 0.12,
+      }),
+    );
+    const ironMat = this.trackM(
+      new THREE.MeshStandardMaterial({ color: 0x1b1715, roughness: 0.72, metalness: 0.45 }),
+    );
+    const hearthRugMat = this.trackM(
+      new THREE.MeshStandardMaterial({ color: 0x8b1e2d, roughness: 0.92 }),
+    );
+    const logMat = this.trackM(
+      new THREE.MeshStandardMaterial({ color: 0x3b2214, roughness: 0.92 }),
+    );
+    const emberMat = this.trackM(
+      new THREE.MeshStandardMaterial({
+        color: 0x4f1e0e,
+        emissive: 0xff4e12,
+        emissiveIntensity: 1.55,
+        roughness: 0.6,
+      }),
+    );
+
+    // Stepped marble hearth base + velvet edge mat
+    const base = new THREE.Mesh(this.trackG(new RoundedBoxGeometry(1.52, 0.14, 0.68, 2, 0.03)), marbleMat);
+    base.position.set(0, 0.07, 0.04);
+    const hRug = new THREE.Mesh(this.trackG(new RoundedBoxGeometry(1.18, 0.03, 0.42, 2, 0.015)), hearthRugMat);
+    hRug.position.set(0, 0.02, 0.42);
+    grp.add(base, hRug);
+
+    // Fluted side marble pilasters & brass capitals
+    for (const side of [-1, 1] as const) {
+      const pilaster = new THREE.Mesh(this.trackG(new RoundedBoxGeometry(0.28, 1.18, 0.46, 3, 0.04)), marbleMat);
+      pilaster.position.set(side * 0.56, 0.7, -0.02);
+      const cap = new THREE.Mesh(this.trackG(new RoundedBoxGeometry(0.34, 0.1, 0.52, 2, 0.02)), goldMat);
+      cap.position.set(side * 0.56, 1.3, -0.02);
+      const foot = new THREE.Mesh(this.trackG(new RoundedBoxGeometry(0.32, 0.1, 0.5, 2, 0.02)), goldMat);
+      foot.position.set(side * 0.56, 0.17, -0.02);
+      grp.add(pilaster, cap, foot);
+    }
+
+    // Back wall surround & cast-iron firebox
+    const backBox = new THREE.Mesh(this.trackG(new RoundedBoxGeometry(1.18, 1.18, 0.36, 2, 0.02)), marbleMat);
+    backBox.position.set(0, 0.7, -0.1);
+    const firebox = new THREE.Mesh(this.trackG(new RoundedBoxGeometry(0.76, 0.76, 0.24, 2, 0.03)), ironMat);
+    firebox.position.set(0, 0.52, 0.02);
+    const brassArch = new THREE.Mesh(this.trackG(new RoundedBoxGeometry(0.84, 0.07, 0.08, 2, 0.02)), goldMat);
+    brassArch.position.set(0, 0.91, 0.18);
+    // Brass fender rail
+    const fender = new THREE.Mesh(this.trackG(new THREE.CylinderGeometry(0.022, 0.022, 1.06, 8)), goldMat);
+    fender.rotation.z = Math.PI / 2;
+    fender.position.set(0, 0.22, 0.32);
+    for (const fx of [-0.5, 0.5]) {
+      const fPost = new THREE.Mesh(this.trackG(new THREE.CylinderGeometry(0.025, 0.03, 0.14, 8)), goldMat);
+      fPost.position.set(fx, 0.18, 0.32);
+      grp.add(fPost);
+    }
+    grp.add(backBox, firebox, brassArch, fender);
+
+    // Wide sculpted mantelpiece shelf + front gold crest
+    const mantle = new THREE.Mesh(this.trackG(new RoundedBoxGeometry(1.66, 0.14, 0.58, 3, 0.04)), marbleMat);
+    mantle.position.set(0, 1.38, 0.02);
+    const goldEdge = new THREE.Mesh(this.trackG(new RoundedBoxGeometry(1.56, 0.05, 0.52, 2, 0.02)), goldMat);
+    goldEdge.position.set(0, 1.29, 0.02);
+    const medallion = new THREE.Mesh(this.trackG(new THREE.CylinderGeometry(0.11, 0.11, 0.05, 16)), goldMat);
+    medallion.rotation.x = Math.PI / 2;
+    medallion.position.set(0, 1.12, 0.18);
+    grp.add(mantle, goldEdge, medallion);
+
+    // Logs & glowing ember bed
+    const embers = new THREE.Mesh(this.trackG(new RoundedBoxGeometry(0.56, 0.09, 0.22, 2, 0.03)), emberMat);
+    embers.position.set(0, 0.19, 0.1);
+    grp.add(embers);
+    for (const [lx, ry] of [[-0.04, 0.35], [0.06, -0.32]] as const) {
+      const log = new THREE.Mesh(this.trackG(new THREE.CylinderGeometry(0.055, 0.065, 0.48, 10)), logMat);
+      log.rotation.z = Math.PI / 2;
+      log.rotation.y = ry;
+      log.position.set(lx, 0.25, 0.12);
+      grp.add(log);
+    }
+
+    // 3 layered animated dancing flame tongues
+    const flameColors = [0xff5512, 0xffaa22, 0xfff0a0];
+    this.rareFireFlames = [];
+    flameColors.forEach((col, i) => {
+      const flame = new THREE.Mesh(
+        this.trackG(new THREE.ConeGeometry(0.16 - i * 0.042, 0.44 - i * 0.09, 10)),
+        this.trackM(
+          new THREE.MeshBasicMaterial({
+            color: col,
+            transparent: true,
+            opacity: i === 2 ? 0.96 : 0.85,
+          }),
+        ),
+      );
+      flame.position.set((i - 1) * 0.045, 0.42 + i * 0.02, 0.12 + i * 0.015);
+      grp.add(flame);
+      this.rareFireFlames.push(flame);
+    });
+
+    // Ornate gold oval mirror above mantle
+    const mirrorFrame = new THREE.Mesh(this.trackG(new THREE.TorusGeometry(0.46, 0.055, 10, 28)), goldMat);
+    mirrorFrame.position.set(0, 1.98, -0.14);
+    mirrorFrame.scale.set(1.12, 0.92, 0.7);
+    const mirrorGlass = new THREE.Mesh(
+      this.trackG(new THREE.CircleGeometry(0.43, 24)),
+      this.trackM(
+        new THREE.MeshPhysicalMaterial({
+          color: 0xe6e0d2,
+          roughness: 0.08,
+          metalness: 0.88,
+          clearcoat: 1.0,
+        }),
+      ),
+    );
+    mirrorGlass.position.set(0, 1.98, -0.13);
+    mirrorGlass.scale.set(1.1, 0.9, 1);
+    grp.add(mirrorFrame, mirrorGlass);
+
+    // Pair of miniature brass taper candlesticks on the mantle
+    for (const sx of [-0.58, 0.58]) {
+      const holder = new THREE.Mesh(this.trackG(new THREE.CylinderGeometry(0.05, 0.075, 0.14, 12)), goldMat);
+      holder.position.set(sx, 1.52, 0.1);
+      const candle = new THREE.Mesh(
+        this.trackG(new THREE.CylinderGeometry(0.026, 0.028, 0.22, 10)),
+        this.trackM(new THREE.MeshStandardMaterial({ color: 0xfff3dc, roughness: 0.55 })),
+      );
+      candle.position.set(sx, 1.69, 0.1);
+      const tip = new THREE.Mesh(
+        this.trackG(new THREE.ConeGeometry(0.026, 0.09, 8)),
+        this.trackM(new THREE.MeshBasicMaterial({ color: 0xffd252 })),
+      );
+      tip.position.set(sx, 1.84, 0.1);
+      grp.add(holder, candle, tip);
+      this.rareFireFlames.push(tip);
+    }
+
+    // Dynamic warm flickering hearth PointLight inside the firebox
+    this.rareFireplaceLight = new THREE.PointLight(0xff8c38, 1.8, 7.5, 1.8);
+    this.rareFireplaceLight.position.set(0, 0.62, 0.42);
+    grp.add(this.rareFireplaceLight);
+
+    grp.rotation.y = Math.PI / 2 - 0.14;
+    this.rareFireplaceGroup = grp;
+    addGroup('rare_fireplace', grp, -4.85, 0, 2.95);
+  }
+
+  private buildRareCheeseFountain(
+    addGroup: (id: string, grp: THREE.Group, x: number, y: number, z: number) => void,
+    addContactShadow: (grp: THREE.Group, sx: number, sz: number) => void,
+    goldMat: THREE.MeshStandardMaterial,
+  ): void {
+    const grp = new THREE.Group();
+    addContactShadow(grp, 1.38, 1.38);
+
+    const marbleMat = this.trackM(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xf6f0e4,
+        roughness: 0.16,
+        clearcoat: 0.88,
+        clearcoatRoughness: 0.1,
+      }),
+    );
+    const cheeseLiquidMat = this.trackM(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xffc633,
+        emissive: 0xd98a00,
+        emissiveIntensity: 0.28,
+        roughness: 0.12,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.06,
+      }),
+    );
+
+    // Fluted ivory marble pedestal base
+    const pedFoot = new THREE.Mesh(this.trackG(new THREE.CylinderGeometry(0.46, 0.56, 0.14, 20)), marbleMat);
+    pedFoot.position.y = 0.07;
+    const pedCol = new THREE.Mesh(this.trackG(new THREE.CylinderGeometry(0.28, 0.34, 0.42, 18)), marbleMat);
+    pedCol.position.y = 0.34;
+    const pedCollar = new THREE.Mesh(this.trackG(new THREE.TorusGeometry(0.32, 0.036, 10, 24)), goldMat);
+    pedCollar.rotation.x = Math.PI / 2;
+    pedCollar.position.y = 0.54;
+    grp.add(pedFoot, pedCol, pedCollar);
+
+    // 3 graduated sculpted golden bowls + shimmering liquid cheese pools
+    const tiers = [
+      { y: 0.62, r: 0.54, h: 0.14 },
+      { y: 1.04, r: 0.36, h: 0.12 },
+      { y: 1.42, r: 0.21, h: 0.1 },
+    ];
+    this.rareFountainStreams = [];
+    tiers.forEach((tr, idx) => {
+      const bowl = new THREE.Mesh(
+        this.trackG(new THREE.CylinderGeometry(tr.r, tr.r * 0.68, tr.h, 24)),
+        goldMat,
+      );
+      bowl.position.y = tr.y;
+      const rim = new THREE.Mesh(
+        this.trackG(new THREE.TorusGeometry(tr.r, 0.028, 8, 28)),
+        goldMat,
+      );
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = tr.y + tr.h * 0.48;
+      const pool = new THREE.Mesh(
+        this.trackG(new THREE.CylinderGeometry(tr.r * 0.9, tr.r * 0.9, 0.04, 22)),
+        cheeseLiquidMat,
+      );
+      pool.position.y = tr.y + tr.h * 0.38;
+      grp.add(bowl, rim, pool);
+
+      // Center column connecting upward
+      if (idx < 2) {
+        const nextY = tiers[idx + 1].y;
+        const shaft = new THREE.Mesh(
+          this.trackG(new THREE.CylinderGeometry(0.085 - idx * 0.02, 0.11 - idx * 0.02, nextY - tr.y, 14)),
+          goldMat,
+        );
+        shaft.position.y = (tr.y + nextY) * 0.5;
+        grp.add(shaft);
+      }
+
+      // Glossy cascading golden cheese streams from upper bowls down to lower bowls
+      if (idx > 0) {
+        const lowerY = tiers[idx - 1].y + tiers[idx - 1].h * 0.42;
+        const topY = tr.y + tr.h * 0.4;
+        const sCount = idx === 1 ? 6 : 4;
+        for (let s = 0; s < sCount; s++) {
+          const ang = (s / sCount) * Math.PI * 2;
+          const stream = new THREE.Mesh(
+            this.trackG(new THREE.CylinderGeometry(0.022, 0.036, topY - lowerY, 8)),
+            cheeseLiquidMat,
+          );
+          stream.position.set(
+            Math.cos(ang) * (tr.r * 0.94),
+            (topY + lowerY) * 0.5,
+            Math.sin(ang) * (tr.r * 0.94),
+          );
+          grp.add(stream);
+          this.rareFountainStreams.push(stream);
+        }
+      }
+    });
+
+    // Rotating golden crown finial perched on top of the fountain
+    const crown = new THREE.Group();
+    crown.position.y = 1.72;
+    const crownBand = new THREE.Mesh(this.trackG(new THREE.TorusGeometry(0.11, 0.024, 8, 18)), goldMat);
+    crownBand.rotation.x = Math.PI / 2;
+    crown.add(crownBand);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const spike = new THREE.Mesh(this.trackG(new THREE.ConeGeometry(0.032, 0.12, 6)), goldMat);
+      spike.position.set(Math.cos(a) * 0.105, 0.06, Math.sin(a) * 0.105);
+      crown.add(spike);
+    }
+    const jewel = new THREE.Mesh(
+      this.trackG(new THREE.OctahedronGeometry(0.085, 0)),
+      this.trackM(
+        new THREE.MeshBasicMaterial({ color: 0xfff3ad }),
+      ),
+    );
+    jewel.position.y = 0.11;
+    crown.add(jewel);
+    this.rareFountainCrown = crown;
+    grp.add(crown);
+
+    // Rising shimmering golden fondue bubbles/sparkles
+    this.rareFountainBubbles = [];
+    const bubbleGeo = this.trackG(new THREE.SphereGeometry(0.042, 8, 6));
+    const bubbleMat = this.trackM(
+      new THREE.MeshBasicMaterial({ color: 0xfff1a6, transparent: true, opacity: 0.9 }),
+    );
+    for (let i = 0; i < 8; i++) {
+      const bm = new THREE.Mesh(bubbleGeo, bubbleMat);
+      grp.add(bm);
+      this.rareFountainBubbles.push({
+        mesh: bm,
+        baseAngle: (i / 8) * Math.PI * 2,
+        radius: 0.14 + (i % 3) * 0.12,
+        speed: 0.65 + (i % 4) * 0.18,
+        phase: i * 0.9,
+      });
+    }
+
+    this.rareFountainGroup = grp;
+    addGroup('rare_fountain', grp, 3.65, 0, 2.95);
   }
 
   private buildAtmosphericDust(): void {
@@ -2522,13 +3217,15 @@ export class MouseHomeScene {
       this.previewRing.visible = false;
       return;
     }
-    const def = HOUSE_ITEMS.find((i) => i.id === itemId);
-    if (!def) {
+    const def =
+      HOUSE_ITEMS.find((i) => i.id === itemId) ??
+      RARE_UPGRADES.find((r) => r.id === itemId && r.spotX !== undefined && r.spotZ !== undefined);
+    if (!def || def.spotX === undefined || def.spotZ === undefined) {
       this.previewRing.visible = false;
       return;
     }
     this.previewRing.position.set(def.spotX, 0.06, def.spotZ);
-    const s = Math.max(0.78, def.radius * 0.92);
+    const s = Math.max(0.78, (def.radius ?? 0.85) * 0.92);
     this.previewRing.scale.set(s, s, 1);
     this.previewRing.visible = true;
   }
@@ -2541,44 +3238,92 @@ export class MouseHomeScene {
     const completedCount = getHouseCompletionCount(progress.houseLevels, owned);
     this.currentRoomStage = getDialogueRoomStage(completedCount);
 
+    const rareFloorActive = isRareSlotActive(progress, 'floor', 'rare_floor_marble');
+    const rareWallActive = isRareSlotActive(progress, 'wall', 'rare_wall_emerald');
+    const rareLightingActive = isRareSlotActive(progress, 'lighting', 'rare_lighting_aurora');
+    const rareFireplaceOwned = isRareUnlocked(progress, 'rare_fireplace');
+    const rareFountainOwned = isRareUnlocked(progress, 'rare_fountain');
+
+    const prevRareFloorActive = this.rareFloorActive;
+    const prevRareWallActive = this.rareWallActive;
+    const prevRareLightingActive = this.rareLightingActive;
+    const prevRareFireplaceOwned = this.itemGroups.get('rare_fireplace')?.visible ?? false;
+    const prevRareFountainOwned = this.itemGroups.get('rare_fountain')?.visible ?? false;
+
+    this.rareFloorActive = rareFloorActive;
+    this.rareWallActive = rareWallActive;
+    this.rareLightingActive = rareLightingActive;
+
     // Paired PBR floor update (albedo + bump + roughness + clearcoat)
-    const fSet = this.floorSets[floorLv];
-    this.floorMat.map = fSet.map;
-    this.floorMat.bumpMap = fSet.bumpMap;
-    this.floorMat.bumpScale = [0.065, 0.04, 0.028, 0.02][floorLv];
-    this.floorMat.roughnessMap = fSet.roughnessMap;
-    this.floorMat.roughness = [0.96, 0.8, 0.52, 0.28][floorLv];
-    this.floorMat.clearcoat = [0.0, 0.06, 0.26, 0.62][floorLv];
-    this.floorMat.needsUpdate = true;
-    this.floorTrim.visible = floorLv >= 3;
-
-    // Progressive woven rug texture
-    this.rugMat.map = this.rugTexs[floorLv];
-    this.rugMat.needsUpdate = true;
-
-    // Paired PBR wall update
-    const wSet = this.wallSets[wallLv];
-    for (const wm of this.wallMats) {
-      wm.map = wSet.map;
-      wm.bumpMap = wSet.bumpMap;
-      wm.bumpScale = [0.055, 0.032, 0.028, 0.024][wallLv];
-      wm.roughnessMap = wSet.roughnessMap;
-      wm.roughness = [0.95, 0.86, 0.72, 0.56][wallLv];
-      wm.needsUpdate = true;
+    if (rareFloorActive) {
+      this.floorMat.map = this.rareFloorSet.map;
+      this.floorMat.bumpMap = this.rareFloorSet.bumpMap;
+      this.floorMat.bumpScale = 0.016;
+      this.floorMat.roughnessMap = this.rareFloorSet.roughnessMap;
+      this.floorMat.roughness = 0.14;
+      this.floorMat.clearcoat = 0.92;
+      this.floorMat.needsUpdate = true;
+      this.floorTrim.visible = true;
+      this.rugMat.map = this.rareSapphireRugTex;
+      this.rugMat.needsUpdate = true;
+    } else {
+      const fSet = this.floorSets[floorLv];
+      this.floorMat.map = fSet.map;
+      this.floorMat.bumpMap = fSet.bumpMap;
+      this.floorMat.bumpScale = [0.065, 0.04, 0.028, 0.02][floorLv];
+      this.floorMat.roughnessMap = fSet.roughnessMap;
+      this.floorMat.roughness = [0.96, 0.8, 0.52, 0.28][floorLv];
+      this.floorMat.clearcoat = [0.0, 0.06, 0.26, 0.62][floorLv];
+      this.floorMat.needsUpdate = true;
+      this.floorTrim.visible = floorLv >= 3;
+      this.rugMat.map = this.rugTexs[floorLv];
+      this.rugMat.needsUpdate = true;
     }
 
-    this.peelingStrips.visible = wallLv === 0;
-    this.cobwebsGroup.visible = floorLv === 0 && wallLv === 0;
+    // Paired PBR wall update
+    if (rareWallActive) {
+      for (const wm of this.wallMats) {
+        wm.map = this.rareWallSet.map;
+        wm.bumpMap = this.rareWallSet.bumpMap;
+        wm.bumpScale = 0.028;
+        wm.roughnessMap = this.rareWallSet.roughnessMap;
+        wm.roughness = 0.44;
+        wm.needsUpdate = true;
+      }
+      this.peelingStrips.visible = false;
+      this.cobwebsGroup.visible = false;
+    } else {
+      const wSet = this.wallSets[wallLv];
+      for (const wm of this.wallMats) {
+        wm.map = wSet.map;
+        wm.bumpMap = wSet.bumpMap;
+        wm.bumpScale = [0.055, 0.032, 0.028, 0.024][wallLv];
+        wm.roughnessMap = wSet.roughnessMap;
+        wm.roughness = [0.95, 0.86, 0.72, 0.56][wallLv];
+        wm.needsUpdate = true;
+      }
+      this.peelingStrips.visible = wallLv === 0;
+      this.cobwebsGroup.visible = floorLv === 0 && wallLv === 0;
+    }
 
     // Store lighting upgrade level; live lights blend smoothly with the 3-minute day/night & rain cycle!
     this.currentLightLv = lightLv;
     this.currentOwnedLamp = Boolean(owned.lamp);
     this.updateAtmosphereLighting();
 
-    this.candleGroup.visible = lightLv === 0;
-    this.pendantGroup.visible = lightLv === 1;
-    this.fairyGroup.visible = lightLv >= 2;
-    this.chandelierGroup.visible = lightLv >= 3;
+    if (rareLightingActive) {
+      this.candleGroup.visible = false;
+      this.pendantGroup.visible = false;
+      this.fairyGroup.visible = true;
+      this.chandelierGroup.visible = false;
+      this.rareAuroraGroup.visible = true;
+    } else {
+      this.candleGroup.visible = lightLv === 0;
+      this.pendantGroup.visible = lightLv === 1;
+      this.fairyGroup.visible = lightLv >= 2;
+      this.chandelierGroup.visible = lightLv >= 3;
+      this.rareAuroraGroup.visible = false;
+    }
 
     // Replace starter clutter cleanly as real furniture unlocks
     this.starterNest.visible = !owned.bed;
@@ -2601,12 +3346,28 @@ export class MouseHomeScene {
       }
     }
 
+    // Toggle VIP RARE furniture & decoration visibility
+    const fpGrp = this.itemGroups.get('rare_fireplace');
+    if (fpGrp) fpGrp.visible = rareFireplaceOwned;
+    const fnGrp = this.itemGroups.get('rare_fountain');
+    if (fnGrp) fnGrp.visible = rareFountainOwned;
     if (withCelebrateFx && this.prevProgress) {
-      if (floorLv > prevFloorLv) {
+      if (rareFireplaceOwned && !prevRareFireplaceOwned) newlyOwnedItemId = 'rare_fireplace';
+      else if (rareFountainOwned && !prevRareFountainOwned) newlyOwnedItemId = 'rare_fountain';
+    }
+
+    if (withCelebrateFx && this.prevProgress) {
+      if (rareFloorActive && !prevRareFloorActive) {
+        this.startFloorRenovation(prevFloorLv, 3);
+      } else if (rareWallActive && !prevRareWallActive) {
+        this.startWallRenovation(prevWallLv, 3);
+      } else if (rareLightingActive && !prevRareLightingActive) {
+        this.startLightingRenovation(3);
+      } else if (floorLv > prevFloorLv && !rareFloorActive) {
         this.startFloorRenovation(prevFloorLv, floorLv);
-      } else if (wallLv > prevWallLv) {
+      } else if (wallLv > prevWallLv && !rareWallActive) {
         this.startWallRenovation(prevWallLv, wallLv);
-      } else if (lightLv > prevLightLv) {
+      } else if (lightLv > prevLightLv && !rareLightingActive) {
         this.startLightingRenovation(lightLv);
       } else if (newlyOwnedItemId) {
         this.startItemAssemblyRenovation(newlyOwnedItemId);
@@ -2669,8 +3430,12 @@ export class MouseHomeScene {
       this.spawnSparkleBurst(new THREE.Vector3(0, 2.3, -ROOM_HALF_D + 0.45), 18);
       this.triggerWallAdmire();
     } else if (finished.itemId) {
-      const def = HOUSE_ITEMS.find((i) => i.id === finished.itemId);
-      if (def) this.spawnSparkleBurst(new THREE.Vector3(def.spotX, 0.9, def.spotZ), 16);
+      const def =
+        HOUSE_ITEMS.find((i) => i.id === finished.itemId) ??
+        RARE_UPGRADES.find((r) => r.id === finished.itemId);
+      if (def && def.spotX !== undefined && def.spotZ !== undefined) {
+        this.spawnSparkleBurst(new THREE.Vector3(def.spotX, 0.95, def.spotZ), 20);
+      }
       this.assignPostItemInteractions(finished.itemId);
     } else {
       this.celebrateAllMice();
@@ -2852,9 +3617,11 @@ export class MouseHomeScene {
   }
 
   private startItemAssemblyRenovation(itemId: string): void {
-    const def = HOUSE_ITEMS.find((i) => i.id === itemId);
+    const def =
+      HOUSE_ITEMS.find((i) => i.id === itemId) ??
+      RARE_UPGRADES.find((r) => r.id === itemId && r.spotX !== undefined && r.spotZ !== undefined);
     const grp = this.itemGroups.get(itemId);
-    if (!def || !grp) return;
+    if (!def || !grp || def.spotX === undefined || def.spotZ === undefined) return;
 
     this.cleanupRenovationVisuals();
 
@@ -2917,9 +3684,9 @@ export class MouseHomeScene {
       a.onFurnitureId = null;
       a.targetY = 0;
       const ang = (idx / 4) * Math.PI * 2 + 0.45;
-      const standR = Math.min(2.2, def.radius + 0.95);
-      a.targetX = THREE.MathUtils.clamp(def.spotX + Math.cos(ang) * standR, -ROOM_HALF_W + 0.95, ROOM_HALF_W - 0.95);
-      a.targetZ = THREE.MathUtils.clamp(def.spotZ + Math.sin(ang) * standR, -ROOM_HALF_D + 0.95, ROOM_HALF_D - 0.95);
+      const standR = Math.min(2.2, (def.radius ?? 0.85) + 0.95);
+      a.targetX = THREE.MathUtils.clamp((def.spotX ?? 0) + Math.cos(ang) * standR, -ROOM_HALF_W + 0.95, ROOM_HALF_W - 0.95);
+      a.targetZ = THREE.MathUtils.clamp((def.spotZ ?? 0) + Math.sin(ang) * standR, -ROOM_HALF_D + 0.95, ROOM_HALF_D - 0.95);
       if (idx === 1 && def.category === 'furniture') {
         a.behavior = 'reno_hammer';
         a.tools.hammer.visible = true;
@@ -2950,13 +3717,60 @@ export class MouseHomeScene {
   }
 
   private assignPostItemInteractions(itemId: string): void {
+    this.hideAllMouseTools();
+    const [m0, m1, m2, m3] = this.agents;
+
+    if (itemId === 'rare_fireplace') {
+      // Mice cozy up in front of the warm glowing marble fireplace!
+      if (m3) {
+        m3.behavior = 'sit';
+        m3.onFurnitureId = null;
+        m3.targetX = -3.85;
+        m3.targetZ = 2.75;
+        m3.targetY = 0;
+        m3.celebrateTimer = 0;
+        m3.timer = 6.5;
+      }
+      if (m0) {
+        m0.behavior = 'reno_admire';
+        m0.targetX = -3.55;
+        m0.targetZ = 1.95;
+        m0.headTiltTarget = -0.18;
+        m0.timer = 5.5;
+      }
+      [m1, m2].forEach((m, i) => {
+        if (!m) return;
+        m.behavior = 'celebrate';
+        m.celebrateTimer = 2.1 + i * 0.22;
+      });
+      return;
+    }
+
+    if (itemId === 'rare_fountain') {
+      // Foodie rushes right to the golden cheese fountain while friends marvel!
+      if (m1) {
+        m1.behavior = 'eat';
+        m1.onFurnitureId = null;
+        m1.targetX = 2.8;
+        m1.targetZ = 2.85;
+        m1.targetY = 0;
+        m1.celebrateTimer = 0;
+        m1.timer = 6.5;
+      }
+      [m0, m2, m3].forEach((m, i) => {
+        if (!m) return;
+        m.behavior = i === 1 ? 'celebrate' : 'reno_admire';
+        m.headTiltTarget = -0.22;
+        m.celebrateTimer = 2.2 + i * 0.2;
+      });
+      return;
+    }
+
     const def = HOUSE_ITEMS.find((i) => i.id === itemId);
     if (!def) {
       this.celebrateAllMice();
       return;
     }
-    this.hideAllMouseTools();
-    const [m0, m1, m2, m3] = this.agents;
 
     if (itemId === 'bed') {
       // Cuddly hops right up onto the mattress to sleep!
@@ -3358,9 +4172,9 @@ export class MouseHomeScene {
 
     // Interior warm lights gently shine brighter at night and on cozy rainy afternoons!
     const cozyGlow = 0.85 + isNight * 0.72 + r * 0.35;
-    this.fillLight.intensity = [0.22, 0.36, 0.48, 0.6][lv] * (0.8 + isDay * 0.25);
-    this.rimLight.intensity = [0.22, 0.36, 0.46, 0.56][lv];
-    this.chandelierLight.intensity = [0.0, 0.55, 1.15, 1.95][lv] * cozyGlow;
+    this.fillLight.intensity = (this.rareLightingActive ? 0.68 : [0.22, 0.36, 0.48, 0.6][lv]) * (0.8 + isDay * 0.25);
+    this.rimLight.intensity = this.rareLightingActive ? 0.68 : [0.22, 0.36, 0.46, 0.56][lv];
+    this.chandelierLight.intensity = (this.rareLightingActive ? 2.45 : [0.0, 0.55, 1.15, 1.95][lv]) * cozyGlow;
     this.lampPointLight.intensity = (this.currentOwnedLamp ? 1.65 : [0.7, 0.85, 1.0, 1.15][lv]) * cozyGlow;
 
     // Soft glowing sunbeam shaft on floor during sunny day / sunrise / sunset (dims during night & rain)
@@ -4013,6 +4827,55 @@ export class MouseHomeScene {
       this.previewRingMat.opacity = 0.48 + Math.sin(this.clock * 5.0) * 0.32;
     }
 
+    // VIP RARE: Animate celestial chandelier, floating star charms & rising golden stardust
+    if (this.rareAuroraGroup.visible) {
+      this.rareAuroraChandelier.rotation.y = this.clock * 0.14;
+      for (const s of this.rareAuroraStars) {
+        s.obj.position.y = s.baseY + Math.sin(this.clock * 1.45 + s.phase) * 0.08;
+        s.obj.rotation.y = Math.sin(this.clock * 0.6 + s.phase) * 0.45;
+      }
+      const sdAttr = this.rareStardustPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const sdArr = sdAttr.array as Float32Array;
+      for (let i = 0; i < sdAttr.count; i++) {
+        sdArr[i * 3 + 1] += dt * (0.14 + (i % 4) * 0.03);
+        sdArr[i * 3] += Math.sin(this.clock * 0.7 + i) * dt * 0.04;
+        if (sdArr[i * 3 + 1] > WALL_H - 0.15) sdArr[i * 3 + 1] = 0.35;
+      }
+      sdAttr.needsUpdate = true;
+    }
+
+    // VIP RARE: Animate live crackling fireplace flames & dynamic warm hearth light
+    if (this.rareFireplaceGroup.visible) {
+      this.rareFireFlames.forEach((f, idx) => {
+        const flicker = Math.sin(this.clock * (13 + idx * 2.7) + idx) * 0.14;
+        f.scale.set(1 + flicker * 0.45, 0.92 + Math.abs(flicker) * 1.45, 1 + flicker * 0.45);
+        f.rotation.z = Math.sin(this.clock * (9 + idx) + idx * 1.7) * 0.12;
+      });
+      if (this.rareFireplaceLight) {
+        this.rareFireplaceLight.intensity = 1.65 + Math.sin(this.clock * 11.3) * 0.25 + Math.cos(this.clock * 17.9) * 0.15;
+      }
+    }
+
+    // VIP RARE: Animate 3-tier golden cheese fountain crown, cascading streams & fondue sparkles
+    if (this.rareFountainGroup.visible) {
+      this.rareFountainCrown.rotation.y = this.clock * 0.75;
+      this.rareFountainCrown.position.y = 1.72 + Math.sin(this.clock * 2.2) * 0.03;
+      this.rareFountainStreams.forEach((st, idx) => {
+        const p = 0.92 + Math.sin(this.clock * 5.2 + idx * 1.1) * 0.1;
+        st.scale.set(p, 1, p);
+      });
+      this.rareFountainBubbles.forEach((b) => {
+        const cyc = (this.clock * b.speed + b.phase) % 1;
+        const ang = b.baseAngle + this.clock * 0.4;
+        b.mesh.position.set(
+          Math.cos(ang) * (b.radius * (1 - cyc * 0.2)),
+          0.74 + cyc * 1.28,
+          Math.sin(ang) * (b.radius * (1 - cyc * 0.2)),
+        );
+        b.mesh.scale.setScalar(Math.sin(cyc * Math.PI) * 1.05);
+      });
+    }
+
     // Gentle ambient floating dust drift
     const dAttr = this.dustPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
     const dArr = dAttr.array as Float32Array;
@@ -4114,10 +4977,12 @@ export class MouseHomeScene {
         }
         if (r.phase === 'work' && r.dustTimer >= 0.18 && asmNorm < 0.96 && r.itemId) {
           r.dustTimer = 0;
-          const def = HOUSE_ITEMS.find((i) => i.id === r.itemId);
-          if (def) {
+          const def =
+            HOUSE_ITEMS.find((i) => i.id === r.itemId) ??
+            RARE_UPGRADES.find((u) => u.id === r.itemId);
+          if (def && def.spotX !== undefined && def.spotZ !== undefined) {
             this.spawnRenovationParticles(
-              new THREE.Vector3(def.spotX, 0.35 + def.radius * 0.3, def.spotZ),
+              new THREE.Vector3(def.spotX, 0.35 + (def.radius ?? 0.8) * 0.3, def.spotZ),
               4,
               r.kind === 'furniture' ? 'wood' : 'dust',
             );
@@ -4133,8 +4998,12 @@ export class MouseHomeScene {
             }
           }
           if (r.itemId) {
-            const def = HOUSE_ITEMS.find((i) => i.id === r.itemId);
-            if (def) this.spawnSparkleBurst(new THREE.Vector3(def.spotX, 0.95, def.spotZ), 22);
+            const def =
+              HOUSE_ITEMS.find((i) => i.id === r.itemId) ??
+              RARE_UPGRADES.find((u) => u.id === r.itemId);
+            if (def && def.spotX !== undefined && def.spotZ !== undefined) {
+              this.spawnSparkleBurst(new THREE.Vector3(def.spotX, 0.95, def.spotZ), 22);
+            }
             this.assignPostItemInteractions(r.itemId);
           }
         }

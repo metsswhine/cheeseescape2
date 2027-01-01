@@ -307,3 +307,100 @@ export function getHouseLevelSum(levels: Record<HouseSlot, number>): number {
 }
 
 export const HOUSE_MAX_LEVEL_SUM = HOUSE_TIER_SLOTS.length * HOUSE_MAX_LEVEL;
+
+export interface RareUpgradeDef {
+  id: string;
+  category: HouseCategory;
+  /** Defined for tier skin replacements (floor / wall / lighting) */
+  tierSlot?: 'floor' | 'wall' | 'lighting';
+  nameJa: string;
+  subtitleJa: string;
+  descJa: string;
+  rarityTag: string;
+  swatchHex: string;
+  accentHex: string;
+  behaviorHintJa: string;
+  /** Approximate anchor in room local XZ (for furniture/decoration preview ring & placement) */
+  spotX?: number;
+  spotZ?: number;
+  radius?: number;
+}
+
+/**
+ * Ad-exclusive ultra-luxury RARE upgrades (unlocked ONLY by watching a rewarded ad, never stars).
+ * Independent from star balance and existing LV.0-3 progress.
+ */
+export const RARE_UPGRADES: readonly RareUpgradeDef[] = [
+  {
+    id: 'rare_floor_marble',
+    category: 'floor',
+    tierSlot: 'floor',
+    nameJa: '王宮ホワイト大理石＆金象嵌',
+    subtitleJa: 'ROYAL MARBLE',
+    descJa: '白大理石と金の象嵌が輝く鏡面フロア。中央のラグもロイヤルサファイアのベルベット仕様に変化します。',
+    rarityTag: 'VIP RARE',
+    swatchHex: '#f1eadc',
+    accentHex: '#e6b848',
+    behaviorHintJa: 'LV.3床ともいつでも切替可能',
+  },
+  {
+    id: 'rare_wall_emerald',
+    category: 'wall',
+    tierSlot: 'wall',
+    nameJa: 'エメラルド宮殿ベルベット壁',
+    subtitleJa: 'ROYAL EMERALD',
+    descJa: '深いエメラルドのダマスク壁紙に、黒檀調の腰壁と24金モールディングを合わせた特別仕様。',
+    rarityTag: 'VIP RARE',
+    swatchHex: '#155045',
+    accentHex: '#ecc154',
+    behaviorHintJa: 'LV.3壁ともいつでも切替可能',
+  },
+  {
+    id: 'rare_fireplace',
+    category: 'furniture',
+    nameJa: '黄金装飾の大理石暖炉',
+    subtitleJa: 'GRAND HEARTH',
+    descJa: '白大理石と金箔ミラーで仕立てた高級暖炉。揺れる炎が部屋とネズミたちを温かく照らします。',
+    rarityTag: 'VIP RARE',
+    swatchHex: '#e8dfd1',
+    accentHex: '#ff8a3d',
+    behaviorHintJa: '左前コーナーで本物の炎がゆらめきます',
+    spotX: -4.85,
+    spotZ: 2.95,
+    radius: 0.92,
+  },
+  {
+    id: 'rare_fountain',
+    category: 'decoration',
+    nameJa: '黄金の3段チーズ噴水',
+    subtitleJa: 'CHEESE FOUNTAIN',
+    descJa: '大理石の台座に黄金のチーズがとろとろと流れ落ちる王宮噴水。頂上の王冠がくるくる輝きます。',
+    rarityTag: 'VIP RARE',
+    swatchHex: '#f6c542',
+    accentHex: '#fff1a8',
+    behaviorHintJa: '右前コーナーでチーズの滝と光が舞います',
+    spotX: 3.65,
+    spotZ: 2.95,
+    radius: 0.72,
+  },
+  {
+    id: 'rare_lighting_aurora',
+    category: 'lighting',
+    tierSlot: 'lighting',
+    nameJa: '星空キャノピー＆大シャンデリア',
+    subtitleJa: 'CELESTIAL GRAND',
+    descJa: '二段式クリスタル大シャンデリアに加え、星と三日月の天蓋飾りと金色の光の粒が空間を彩ります。',
+    rarityTag: 'VIP RARE',
+    swatchHex: '#28365e',
+    accentHex: '#ffe58f',
+    behaviorHintJa: '夜や雨の時間が特に幻想的に輝きます',
+  },
+];
+
+export const RARE_MAX_COUNT = RARE_UPGRADES.length;
+
+export function getRareUnlockCount(rareUnlocks?: Record<string, boolean>): number {
+  if (!rareUnlocks) return 0;
+  return RARE_UPGRADES.reduce((sum, u) => sum + (rareUnlocks[u.id] ? 1 : 0), 0);
+}
+

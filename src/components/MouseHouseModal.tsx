@@ -15,6 +15,8 @@ import {
   X,
   SkipForward,
   Hammer,
+  Crown,
+  Tv,
 } from 'lucide-react';
 import {
   HOUSE_CATEGORIES,
@@ -22,10 +24,14 @@ import {
   HOUSE_MAX_COMPLETION_COUNT,
   HOUSE_MAX_LEVEL,
   HOUSE_TIER_SLOTS,
+  RARE_MAX_COUNT,
+  RARE_UPGRADES,
   getHouseCompletionCount,
+  getRareUnlockCount,
   type HouseCategory,
   type HouseItemDef,
   type HouseSlotDef,
+  type RareUpgradeDef,
 } from '../game/houseData';
 import { MouseHomeScene } from '../game/mouseHomeScene';
 import {
@@ -33,12 +39,17 @@ import {
   countTotalEarnedStars,
   getAvailableStars,
   isHouseItemOwned,
+  isRareSlotActive,
+  isRareUnlocked,
   purchaseHouseItem,
+  toggleRareSlotActive,
+  unlockRareUpgrade,
   upgradeHouseSlot,
   type HouseSlot,
   type ProgressData,
 } from '../game/progress';
 import type { ProceduralTextureSet } from '../game/textures';
+import { RewardedAdModal } from './RewardedAdModal';
 
 interface MouseHouseModalProps {
   open: boolean;
@@ -81,6 +92,7 @@ export function MouseHouseModal({
   const [activeCategory, setActiveCategory] = useState<HouseCategory>('floor');
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [confirmTarget, setConfirmTarget] = useState<PendingConfirm | null>(null);
+  const [adTarget, setAdTarget] = useState<RareUpgradeDef | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [renovationBanner, setRenovationBanner] = useState<string | null>(null);
@@ -151,6 +163,130 @@ export function MouseHouseModal({
   const totalEarned = countTotalEarnedStars(progress);
   const available = getAvailableStars(progress);
   const completedCount = getHouseCompletionCount(progress.houseLevels, progress.ownedItems);
+  const rareCount = getRareUnlockCount(progress.rareUnlocks);
+
+  const handleCompleteAdUnlock = (rare: RareUpgradeDef) => {
+    const next = unlockRareUpgrade(progress, rare.id, rare.tierSlot);
+    onProgressChange(next);
+    setAdTarget(null);
+    sceneRef.current?.setPreviewHighlight(null);
+    setSelectedItemId(null);
+    setFeedback(`VIPレア「${rare.nameJa}」を解放しました！`);
+  };
+
+  const handleToggleRareSlot = (slot: 'floor' | 'wall' | 'lighting', nextActive: boolean, nameJa: string) => {
+    const next = toggleRareSlotActive(progress, slot, nextActive);
+    onProgressChange(next);
+    setFeedback(nextActive ? `「${nameJa}」を適用しました！` : '通常デザインに切り替えました');
+  };
+
+  const renderRareCard = (rare: RareUpgradeDef) => {
+    const unlocked = isRareUnlocked(progress, rare.id);
+    const active = rare.tierSlot ? isRareSlotActive(progress, rare.tierSlot, rare.id) : unlocked;
+    const highlighted = selectedItemId === rare.id;
+    const hasSpot = rare.spotX !== undefined && rare.spotZ !== undefined;
+
+    return (
+      <div
+        key={rare.id}
+        onClick={() => {
+          if (!unlocked && hasSpot) setSelectedItemId(highlighted ? null : rare.id);
+        }}
+        className={`relative overflow-hidden rounded-2xl border p-3 transition-all ${
+          hasSpot && !unlocked ? 'cursor-pointer' : ''
+        } ${
+          unlocked
+            ? 'border-[#ffe28a]/65 bg-gradient-to-br from-[#352613] via-[#261a10] to-[#1a120d] shadow-[0_6px_22px_rgba(245,196,72,0.22)]'
+            : highlighted
+              ? 'border-[#ffe696] bg-gradient-to-br from-[#422e15] via-[#2b1c11] to-[#1b120d] shadow-[0_6px_24px_rgba(255,214,102,0.3)]'
+              : 'border-[#f0c250]/55 bg-gradient-to-br from-[#2e2112] via-[#21160f] to-[#160f0b] shadow-[0_4px_18px_rgba(235,180,58,0.16)]'
+        }`}
+      >
+        {/* Subtle golden sheen accent strip */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#ffe89a] to-transparent opacity-85" />
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <div
+              className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#ffe494]/70 shadow-inner"
+              style={{
+                background: `linear-gradient(135deg, ${rare.swatchHex}, ${rare.accentHex})`,
+              }}
+            >
+              <Crown className="h-5 w-5 text-white drop-shadow" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-gradient-to-r from-[#ffd86b] to-[#f0a928] px-2 py-0.5 text-[9px] font-black tracking-wider text-[#261606] shadow">
+                  <Sparkles className="h-2.5 w-2.5" />
+                  {rare.rarityTag}
+                </span>
+                <span className="text-[10px] font-bold tracking-wider text-[#e9c87a]">
+                  広告限定・星不要
+                </span>
+              </div>
+              <div className="mt-1 font-bold text-sm text-[#fff6df] leading-tight">
+                {rare.nameJa}
+              </div>
+              <div className="mt-0.5 text-[11px] leading-snug text-[#d9c39f]">
+                {rare.descJa}
+              </div>
+              <div className="mt-0.5 text-[10px] font-medium text-[#f4cf73]">
+                {rare.behaviorHintJa}
+              </div>
+            </div>
+          </div>
+
+          <div className="shrink-0 sm:min-w-[144px]">
+            {!unlocked ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (hasSpot) setSelectedItemId(rare.id);
+                  setAdTarget(rare);
+                }}
+                className="game-btn flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-b from-[#ffe287] via-[#f4ba32] to-[#d99214] px-3 py-2.5 text-xs font-black text-[#261606] shadow-[0_4px_14px_rgba(245,186,52,0.4)] hover:brightness-105 whitespace-nowrap"
+              >
+                <Tv className="h-3.5 w-3.5" />
+                広告を見て解放
+              </button>
+            ) : rare.tierSlot ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleToggleRareSlot(rare.tierSlot!, !active, rare.nameJa);
+                }}
+                className={`game-btn flex w-full items-center justify-center gap-1 rounded-xl border px-3 py-2 text-xs font-black transition-colors whitespace-nowrap ${
+                  active
+                    ? 'border-[#8ce6ba]/60 bg-[#1f3428] text-[#9ff0c8]'
+                    : 'border-[#ffd86b]/55 bg-[#332413] text-[#ffe294] hover:bg-[#422f18]'
+                }`}
+              >
+                {active ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" />
+                    適用中（解除）
+                  </>
+                ) : (
+                  <>
+                    <Crown className="h-3.5 w-3.5" />
+                    適用する
+                  </>
+                )}
+              </button>
+            ) : (
+              <div className="flex items-center justify-center gap-1 rounded-xl border border-[#8ce6ba]/45 bg-[#1f2f25] px-3 py-2 text-xs font-black text-[#9ff0c8]">
+                <Check className="h-3.5 w-3.5" />
+                設置済
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
 
   const handleConfirmPurchase = () => {
     if (!confirmTarget) return;
@@ -171,8 +307,10 @@ export function MouseHouseModal({
 
   const renderTierPanel = (def: HouseSlotDef) => {
     const lv = Math.min(HOUSE_MAX_LEVEL, Math.max(0, progress.houseLevels[def.slot] ?? 0));
+    const rareList = RARE_UPGRADES.filter((r) => r.category === def.category);
     return (
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+      <div className="space-y-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
         {([1, 2, 3] as const).map((tierNum) => {
           const tier = def.tiers[tierNum];
           const owned = lv >= tierNum;
@@ -246,14 +384,18 @@ export function MouseHouseModal({
             </div>
           );
         })}
+        </div>
+        {rareList.map((rare) => renderRareCard(rare))}
       </div>
     );
   };
 
   const renderItemGrid = (category: 'furniture' | 'decoration') => {
     const items: HouseItemDef[] = HOUSE_ITEMS.filter((i) => i.category === category);
+    const rareList = RARE_UPGRADES.filter((r) => r.category === category);
     return (
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+      <div className="space-y-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {items.map((item) => {
           const owned = isHouseItemOwned(progress, item.id);
           const affordable = available >= item.cost;
@@ -323,6 +465,8 @@ export function MouseHouseModal({
             </div>
           );
         })}
+        </div>
+        {rareList.map((rare) => renderRareCard(rare))}
       </div>
     );
   };
@@ -354,6 +498,11 @@ export function MouseHouseModal({
             <span className="hidden sm:inline h-3.5 w-px bg-white/15" />
             <span className="hidden sm:inline font-num text-[11px] sm:text-xs text-[#cbb69b] whitespace-nowrap">
               改装 {completedCount}/{HOUSE_MAX_COMPLETION_COUNT}
+            </span>
+            <span className="h-3.5 w-px bg-white/15" />
+            <span className="inline-flex items-center gap-0.5 font-num text-[11px] sm:text-xs font-bold text-[#ffe28a] whitespace-nowrap">
+              <Crown className="w-3.5 h-3.5" />
+              {rareCount}/{RARE_MAX_COUNT}
             </span>
           </div>
         </div>
@@ -521,6 +670,13 @@ export function MouseHouseModal({
           </div>
         </div>
       )}
+
+      {/* Ad-exclusive VIP RARE Rewarded Ad Preview Player */}
+      <RewardedAdModal
+        target={adTarget}
+        onCancel={() => setAdTarget(null)}
+        onComplete={handleCompleteAdUnlock}
+      />
     </div>
   );
 }

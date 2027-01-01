@@ -65,6 +65,31 @@ function detectSoftwareWebGL(): boolean {
   }
 }
 
+const STAGE_FAILS_STORAGE_KEY = 'cheese_escape_stage_fails_v1';
+
+function loadStageFailCount(stageId: StageId): number {
+  try {
+    const raw = window.localStorage.getItem(STAGE_FAILS_STORAGE_KEY);
+    if (!raw) return 0;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const val = parsed?.[stageId];
+    return typeof val === 'number' && Number.isFinite(val) && val > 0 ? Math.floor(val) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function saveStageFailCount(stageId: StageId, count: number): void {
+  try {
+    const raw = window.localStorage.getItem(STAGE_FAILS_STORAGE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+    parsed[stageId] = Math.max(0, Math.floor(count));
+    window.localStorage.setItem(STAGE_FAILS_STORAGE_KEY, JSON.stringify(parsed));
+  } catch {
+    // Ignore storage errors (private mode / quota)
+  }
+}
+
 export class CheeseEscapeEngine {
   private container: HTMLElement;
   private onHudUpdate: (snapshot: HudSnapshot) => void;
@@ -746,9 +771,11 @@ export class CheeseEscapeEngine {
     );
     this.placeRandomGoldenItems();
 
-    // Line up all 4 mice neatly at the starting line
+    // Line up all 4 mice neatly at the starting line.
+    // Mercy rule on Stage 4 (kitchen2): after 3 failures, place the player at the very front.
     const startLanes = [1, 0, 2, 1];
-    const startZs = [-1.0, -1.0, -1.0, -2.6];
+    const stage4HeadStart = this.stageId === 'kitchen2' && loadStageFailCount('kitchen2') >= 3;
+    const startZs = stage4HeadStart ? [-6.0, -1.0, -1.0, -2.6] : [-1.0, -1.0, -1.0, -2.6];
     const cx0 = this.course.getCenterX(-1.0);
     this.mice.forEach((m, idx) => {
       m.resetForRun(startLanes[idx], startZs[idx]);
@@ -1325,6 +1352,9 @@ export class CheeseEscapeEngine {
           this.caughtDistanceLeft = Math.max(0, Math.round(Math.abs(this.player.z)));
           this.eatMouse(this.player);
           this.gameState = 'gameover';
+          if (this.stageId === 'kitchen2') {
+            saveStageFailCount('kitchen2', loadStageFailCount('kitchen2') + 1);
+          }
           this.timeScale = 1.0;
           this.sound.playGameOver();
           this.cameraRig.addShake(0.95);
@@ -1704,6 +1734,9 @@ export class CheeseEscapeEngine {
         if (m.profile.isPlayer) {
           this.finalRank = m.finishOrder;
           this.gameState = 'clear';
+          if (this.stageId === 'kitchen2') {
+            saveStageFailCount('kitchen2', 0);
+          }
           this.saveBestTime(this.runElapsedSec);
           this.lastRaceStars = recordRaceStars(
             this.stageId,

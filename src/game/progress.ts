@@ -15,6 +15,10 @@ export interface ProgressData {
   houseLevels: Record<HouseSlot, number>;
   /** Individual unlocked furniture & decoration IDs in the 3D Mouse Home */
   ownedItems?: Record<string, boolean>;
+  /** Ad-exclusive luxury rare upgrade unlocks (independent from star economy) */
+  rareUnlocks?: Record<string, boolean>;
+  /** Whether each rare tier skin is currently equipped (floor / wall / lighting) */
+  activeRareSlots?: Partial<Record<'floor' | 'wall' | 'lighting', boolean>>;
 }
 
 export interface RaceStarAward {
@@ -132,6 +136,8 @@ export function createEmptyProgress(): ProgressData {
     spentStars: 0,
     houseLevels: { ...DEFAULT_HOUSE_LEVELS },
     ownedItems: {},
+    rareUnlocks: {},
+    activeRareSlots: {},
   };
 }
 
@@ -183,12 +189,29 @@ export function loadProgress(): ProgressData {
       }
     }
 
+    const rareUnlocks: Record<string, boolean> = {};
+    if (parsed.rareUnlocks && typeof parsed.rareUnlocks === 'object') {
+      for (const [k, v] of Object.entries(parsed.rareUnlocks)) {
+        if (v === true) rareUnlocks[k] = true;
+      }
+    }
+
+    const activeRareSlots: Partial<Record<'floor' | 'wall' | 'lighting', boolean>> = {};
+    if (parsed.activeRareSlots && typeof parsed.activeRareSlots === 'object') {
+      for (const slot of ['floor', 'wall', 'lighting'] as const) {
+        if (parsed.activeRareSlots[slot] === true) activeRareSlots[slot] = true;
+        else if (parsed.activeRareSlots[slot] === false) activeRareSlots[slot] = false;
+      }
+    }
+
     return {
       version: 1,
       starsByStage,
       spentStars,
       houseLevels,
       ownedItems,
+      rareUnlocks,
+      activeRareSlots,
     };
   } catch {
     return createEmptyProgress();
@@ -347,3 +370,52 @@ export function purchaseHouseItem(
   return next;
 }
 
+export type RareTierSlot = 'floor' | 'wall' | 'lighting';
+
+export function isRareUnlocked(progress: ProgressData, rareId: string): boolean {
+  return Boolean(progress.rareUnlocks?.[rareId]);
+}
+
+export function isRareSlotActive(
+  progress: ProgressData,
+  slot: RareTierSlot,
+  rareId: string,
+): boolean {
+  if (!isRareUnlocked(progress, rareId)) return false;
+  return progress.activeRareSlots?.[slot] !== false;
+}
+
+export function unlockRareUpgrade(
+  progress: ProgressData,
+  rareId: string,
+  tierSlot?: RareTierSlot,
+): ProgressData {
+  const next: ProgressData = {
+    ...progress,
+    rareUnlocks: {
+      ...(progress.rareUnlocks ?? {}),
+      [rareId]: true,
+    },
+    activeRareSlots: tierSlot
+      ? { ...(progress.activeRareSlots ?? {}), [tierSlot]: true }
+      : progress.activeRareSlots,
+  };
+  saveProgress(next);
+  return next;
+}
+
+export function toggleRareSlotActive(
+  progress: ProgressData,
+  slot: RareTierSlot,
+  active: boolean,
+): ProgressData {
+  const next: ProgressData = {
+    ...progress,
+    activeRareSlots: {
+      ...(progress.activeRareSlots ?? {}),
+      [slot]: active,
+    },
+  };
+  saveProgress(next);
+  return next;
+}
