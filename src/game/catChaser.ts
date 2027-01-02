@@ -9,7 +9,7 @@ import {
   createSculptedEarGeometry,
   createTaperedTubeGeometry,
 } from './geometryCraft';
-import type { PBRLibrary } from './pbrLibrary';
+import { applyPainterlyShading, type PBRLibrary } from './pbrLibrary';
 
 /**
  * Giant comical-scary kitchen cat chaser.
@@ -103,127 +103,137 @@ export class CatChaser {
     const metalB = this.pbr?.bundles.metalAged;
     const cerB = this.pbr?.bundles.ceramic;
 
-    // Sleek velvety obsidian black fur with directional strands & sheen (reskinned per variant)
+    // Soft velvety storybook charcoal-indigo black fur with directional strands & warm painterly rim
     const blackFurMat = new THREE.MeshPhysicalMaterial({
-      color: 0x15151b,
+      color: 0x1e1a26,
+      map: furB?.map ?? null,
+      normalMap: furB?.normalMap ?? null,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughnessMap: furB?.roughnessMap ?? null,
+      aoMap: furB?.aoMap ?? null,
+      aoMapIntensity: 0.62,
+      roughness: 0.92,
+      metalness: 0.0,
+      sheen: 0.92,
+      sheenRoughness: 0.56,
+      sheenColor: new THREE.Color(0x6e769c),
+      envMapIntensity: 0.52,
+    });
+    const deepFurMat = new THREE.MeshPhysicalMaterial({
+      color: 0x12101a,
       map: furB?.map ?? null,
       normalMap: furB?.normalMap ?? null,
       normalScale: new THREE.Vector2(0.9, 0.9),
       roughnessMap: furB?.roughnessMap ?? null,
       aoMap: furB?.aoMap ?? null,
-      aoMapIntensity: 0.58,
-      roughness: 0.84,
-      metalness: 0.04,
-      sheen: 0.85,
-      sheenRoughness: 0.52,
-      sheenColor: new THREE.Color(0x525d7a),
-      envMapIntensity: 0.78,
-    });
-    const deepFurMat = new THREE.MeshPhysicalMaterial({
-      color: 0x0a0a0e,
-      map: furB?.map ?? null,
-      normalMap: furB?.normalMap ?? null,
-      normalScale: new THREE.Vector2(0.95, 0.95),
-      roughnessMap: furB?.roughnessMap ?? null,
-      aoMap: furB?.aoMap ?? null,
-      aoMapIntensity: 0.65,
-      roughness: 0.9,
-      metalness: 0.02,
-      sheen: 0.62,
-      sheenRoughness: 0.62,
-      sheenColor: new THREE.Color(0x3a4258),
-      envMapIntensity: 0.62,
+      aoMapIntensity: 0.66,
+      roughness: 0.94,
+      metalness: 0.0,
+      sheen: 0.72,
+      sheenRoughness: 0.64,
+      sheenColor: new THREE.Color(0x4c5474),
+      envMapIntensity: 0.44,
     });
     const chestMat = new THREE.MeshPhysicalMaterial({
-      color: 0x22222b,
+      color: 0x2c2836,
       map: furB?.map ?? null,
       normalMap: furB?.normalMap ?? null,
-      normalScale: new THREE.Vector2(0.85, 0.85),
+      normalScale: new THREE.Vector2(0.8, 0.8),
       roughnessMap: furB?.roughnessMap ?? null,
       aoMap: furB?.aoMap ?? null,
-      aoMapIntensity: 0.55,
-      roughness: 0.88,
-      metalness: 0.02,
-      sheen: 0.9,
-      sheenRoughness: 0.58,
-      sheenColor: new THREE.Color(0x646e88),
-      envMapIntensity: 0.72,
+      aoMapIntensity: 0.56,
+      roughness: 0.92,
+      metalness: 0.0,
+      sheen: 0.92,
+      sheenRoughness: 0.6,
+      sheenColor: new THREE.Color(0x888cae),
+      envMapIntensity: 0.52,
     });
     const noseMat = new THREE.MeshPhysicalMaterial({
-      color: 0x2a1c22,
+      color: 0x352026,
       map: skinB?.map ?? null,
       normalMap: skinB?.normalMap ?? null,
-      normalScale: new THREE.Vector2(0.55, 0.55),
+      normalScale: new THREE.Vector2(0.42, 0.42),
       roughnessMap: skinB?.roughnessMap ?? null,
-      roughness: 0.3,
-      metalness: 0.02,
-      clearcoat: 0.58,
-      clearcoatRoughness: 0.22,
-      envMapIntensity: 1.15,
+      roughness: 0.54,
+      metalness: 0.0,
+      clearcoat: 0.24,
+      clearcoatRoughness: 0.36,
+      envMapIntensity: 0.74,
     });
     const innerEarMat = new THREE.MeshStandardMaterial({
-      color: 0x451b26,
+      color: 0x56222c,
       map: skinB?.map ?? null,
       normalMap: skinB?.normalMap ?? null,
-      normalScale: new THREE.Vector2(0.35, 0.35),
+      normalScale: new THREE.Vector2(0.32, 0.32),
       roughnessMap: skinB?.roughnessMap ?? null,
-      roughness: 0.68,
+      roughness: 0.84,
     });
-    // Glowing sinister amber-yellow eyes for stark contrast against black fur
+    // Glowing sinister amber-yellow eyes for stark contrast against storybook fur
     const eyeMat = new THREE.MeshPhysicalMaterial({
       color: 0xffe44d,
-      emissive: 0xffae00,
-      emissiveIntensity: 1.25,
-      roughness: 0.06,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.03,
+      emissive: 0xffa600,
+      emissiveIntensity: 1.15,
+      roughness: 0.08,
+      clearcoat: 0.95,
+      clearcoatRoughness: 0.04,
       ior: 1.5,
-      envMapIntensity: 1.5,
+      envMapIntensity: 1.35,
     });
-    const pupilMat = new THREE.MeshBasicMaterial({ color: 0x040304 });
+    const pupilMat = new THREE.MeshBasicMaterial({ color: 0x060406 });
     const teethMat = new THREE.MeshPhysicalMaterial({
-      color: 0xffffff,
+      color: 0xfef8ec,
       map: cerB?.map ?? null,
       normalMap: cerB?.normalMap ?? null,
       normalScale: new THREE.Vector2(0.12, 0.12),
-      emissive: 0x3b352a,
-      emissiveIntensity: 0.42,
-      roughness: 0.16,
+      emissive: 0x3b3022,
+      emissiveIntensity: 0.32,
+      roughness: 0.26,
       metalness: 0.0,
-      clearcoat: 0.85,
-      clearcoatRoughness: 0.08,
+      clearcoat: 0.38,
+      clearcoatRoughness: 0.18,
     });
     const collarMat = new THREE.MeshStandardMaterial({
-      color: 0x7c1018,
+      color: 0x8d1b20,
       map: fabB?.map ?? null,
       normalMap: fabB?.normalMap ?? null,
-      normalScale: new THREE.Vector2(0.85, 0.85),
+      normalScale: new THREE.Vector2(0.9, 0.9),
       roughnessMap: fabB?.roughnessMap ?? null,
       aoMap: fabB?.aoMap ?? null,
-      aoMapIntensity: 0.55,
-      roughness: 0.72,
+      aoMapIntensity: 0.62,
+      roughness: 0.86,
     });
     const bellMat = new THREE.MeshStandardMaterial({
-      color: 0xd0a232,
+      color: 0xd9a638,
       map: metalB?.map ?? null,
       normalMap: metalB?.normalMap ?? null,
       normalScale: new THREE.Vector2(0.55, 0.55),
       roughnessMap: metalB?.roughnessMap ?? null,
       aoMap: metalB?.aoMap ?? null,
-      aoMapIntensity: 0.38,
-      roughness: 0.28,
-      metalness: 0.92,
-      envMapIntensity: 1.45,
+      aoMapIntensity: 0.4,
+      roughness: 0.32,
+      metalness: 0.88,
+      envMapIntensity: 1.3,
     });
     const clawMat = new THREE.MeshPhysicalMaterial({
-      color: 0xe9e2d6,
+      color: 0xeae0d0,
       map: cerB?.map ?? null,
       normalMap: cerB?.normalMap ?? null,
       normalScale: new THREE.Vector2(0.22, 0.22),
-      roughness: 0.28,
-      clearcoat: 0.45,
-      clearcoatRoughness: 0.2,
+      roughness: 0.36,
+      clearcoat: 0.25,
+      clearcoatRoughness: 0.26,
     });
+
+    applyPainterlyShading(blackFurMat, 'fur');
+    applyPainterlyShading(deepFurMat, 'fur');
+    applyPainterlyShading(chestMat, 'fur');
+    applyPainterlyShading(noseMat, 'fabric');
+    applyPainterlyShading(innerEarMat, 'fur');
+    applyPainterlyShading(collarMat, 'fabric');
+    applyPainterlyShading(bellMat, 'metal');
+    applyPainterlyShading(teethMat, 'default');
+    applyPainterlyShading(clawMat, 'default');
 
     this.mainFurMat = blackFurMat;
     this.deepFurMat = deepFurMat;

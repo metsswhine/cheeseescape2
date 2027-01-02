@@ -120,51 +120,68 @@ export function createProceduralTextures(
   const wRand = makeRand(42);
   const plankCount = 8;
   const plankW = woodCanvas.width / plankCount;
-  const tones = ['#c8935c', '#ba824b', '#d4a16a', '#b17740', '#c48e57', '#d8a772', '#b88049', '#cc9862'];
+  const tones = ['#c88f54', '#b87d44', '#d49d62', '#ad723b', '#c2884f', '#daa368', '#b47a43', '#cd935a'];
   for (let i = 0; i < plankCount; i++) {
     wctx.fillStyle = tones[i % tones.length];
     wctx.fillRect(i * plankW, 0, plankW, 1024);
+    // Warm sunlit gouache tonal pooling across each plank
+    const pGrad = wctx.createLinearGradient(i * plankW, 0, (i + 1) * plankW, 0);
+    pGrad.addColorStop(0, 'rgba(72,34,12,0.16)');
+    pGrad.addColorStop(0.28, 'rgba(255,226,174,0.10)');
+    pGrad.addColorStop(0.75, 'rgba(255,216,158,0.06)');
+    pGrad.addColorStop(1, 'rgba(66,30,10,0.18)');
+    wctx.fillStyle = pGrad;
+    wctx.fillRect(i * plankW, 0, plankW, 1024);
     // Subtle cross-butt joint variation for authentic butcher block
     const splitY = Math.floor(140 + wRand() * 720);
-    wctx.fillStyle = i % 2 === 0 ? 'rgba(84,46,20,0.08)' : 'rgba(255,232,196,0.07)';
+    wctx.fillStyle = i % 2 === 0 ? 'rgba(78,40,16,0.12)' : 'rgba(255,230,190,0.09)';
     wctx.fillRect(i * plankW, splitY, plankW, 1024 - splitY);
+    // Soft hand-painted wood dabs
+    for (let d = 0; d < 16; d++) {
+      const dx = i * plankW + wRand() * plankW;
+      const dy = wRand() * 1024;
+      wctx.fillStyle = d % 2 === 0 ? 'rgba(255,224,168,0.07)' : 'rgba(84,42,16,0.08)';
+      wctx.beginPath();
+      wctx.ellipse(dx, dy, 12 + wRand() * 16, 48 + wRand() * 90, (wRand() - 0.5) * 0.1, 0, Math.PI * 2);
+      wctx.fill();
+    }
     // Multi-layered oak wood grain fibers
     for (let g = 0; g < 68; g++) {
       wctx.strokeStyle =
         g % 3 === 0
-          ? `rgba(82,42,16,${0.1 + wRand() * 0.14})`
-          : `rgba(255,228,186,${0.06 + wRand() * 0.09})`;
-      wctx.lineWidth = 0.8 + (g % 3) * 0.9;
+          ? `rgba(74,36,12,${0.14 + wRand() * 0.16})`
+          : `rgba(255,226,178,${0.08 + wRand() * 0.11})`;
+      wctx.lineWidth = 0.9 + (g % 3) * 0.95;
       wctx.beginPath();
       const gx = i * plankW + wRand() * plankW;
-      const sway = (wRand() - 0.5) * 18;
+      const sway = (wRand() - 0.5) * 20;
       wctx.moveTo(gx, 0);
       wctx.bezierCurveTo(gx + sway, 340, gx - sway * 0.8, 680, gx, 1024);
       wctx.stroke();
     }
-    // Natural wood knots
+    // Natural wood knots with concentric halo rings
     if (i % 2 === 0 || i === 5) {
       const kx = i * plankW + 24 + wRand() * (plankW - 48);
       const ky = 100 + wRand() * 820;
-      const kr = 8 + wRand() * 9;
-      const kg = wctx.createRadialGradient(kx, ky, 1, kx, ky, kr * 2.1);
-      kg.addColorStop(0, 'rgba(64,32,12,0.72)');
-      kg.addColorStop(0.5, 'rgba(98,54,24,0.34)');
+      const kr = 9 + wRand() * 10;
+      const kg = wctx.createRadialGradient(kx, ky, 1, kx, ky, kr * 2.2);
+      kg.addColorStop(0, 'rgba(58,28,10,0.8)');
+      kg.addColorStop(0.5, 'rgba(92,48,20,0.4)');
       kg.addColorStop(1, 'rgba(130,78,38,0)');
       wctx.fillStyle = kg;
       wctx.beginPath();
-      wctx.ellipse(kx, ky, kr, kr * 2.2, (wRand() - 0.5) * 0.25, 0, Math.PI * 2);
+      wctx.ellipse(kx, ky, kr, kr * 2.25, (wRand() - 0.5) * 0.25, 0, Math.PI * 2);
       wctx.fill();
     }
-    // Dark chamfered seam & light bevel catch-light
-    wctx.fillStyle = 'rgba(62,32,12,0.42)';
-    wctx.fillRect(i * plankW, 0, 3, 1024);
-    wctx.fillStyle = 'rgba(255,235,204,0.16)';
-    wctx.fillRect(i * plankW + 3, 0, 2, 1024);
-    wctx.fillStyle = 'rgba(62,32,12,0.34)';
-    wctx.fillRect(i * plankW, splitY, plankW, 3);
+    // Dark chamfered seam & warm highlight bevel
+    wctx.fillStyle = 'rgba(52,26,9,0.52)';
+    wctx.fillRect(i * plankW, 0, 3.5, 1024);
+    wctx.fillStyle = 'rgba(255,232,196,0.22)';
+    wctx.fillRect(i * plankW + 3.5, 0, 2, 1024);
+    wctx.fillStyle = 'rgba(52,26,9,0.42)';
+    wctx.fillRect(i * plankW, splitY, plankW, 3.5);
   }
-  overlaySurfaceGrain(wctx, 1024, 1024, 104, 8, 56);
+  overlaySurfaceGrain(wctx, 1024, 1024, 104, 9, 64);
   const woodCounter = finalizeTexture(woodCanvas, renderer, true, 1.5, 42);
 
   // Detailed Wood Bump (aligned seams + grain relief + knife marks)
@@ -186,13 +203,13 @@ export function createProceduralTextures(
   overlaySurfaceGrain(bctx, 512, 512, 107, 14, 42);
   const woodBump = finalizeTexture(bumpCanvas, renderer, false, 1.5, 42);
 
-  // 2. Cream Subway Tile Backsplash (kiln tonal variance, recessed grout, bevel sheen)
+  // 2. Hand-Painted Cream Subway Tile Backsplash (warm kiln variance, deeper warm grout, watercolor rim pooling)
   const tileCanvas = document.createElement('canvas');
   tileCanvas.width = 512;
   tileCanvas.height = 256;
   const tctx = tileCanvas.getContext('2d')!;
   const tRand = makeRand(202);
-  tctx.fillStyle = '#bdb4a4';
+  tctx.fillStyle = '#9c8b76';
   tctx.fillRect(0, 0, 512, 256);
   const rows = 4;
   const cols = 4;
@@ -201,40 +218,70 @@ export function createProceduralTextures(
   for (let r = 0; r < rows; r++) {
     const offset = r % 2 === 0 ? 0 : rw * 0.5;
     for (let c = -1; c <= cols; c++) {
-      const tx = c * rw + offset + 3;
-      const ty = r * rh + 3;
-      const shade = Math.floor((tRand() - 0.5) * 14);
-      const grad = tctx.createLinearGradient(tx, ty, tx, ty + rh - 6);
-      grad.addColorStop(0, `rgb(${255 + shade * 0.5}, ${250 + shade * 0.5}, ${240 + shade * 0.6})`);
-      grad.addColorStop(0.85, `rgb(${238 + shade}, ${228 + shade}, ${212 + shade})`);
-      grad.addColorStop(1, `rgb(${218 + shade}, ${208 + shade}, ${192 + shade})`);
+      const tx = c * rw + offset + 3.5;
+      const ty = r * rh + 3.5;
+      const tw = rw - 7;
+      const th = rh - 7;
+      const shade = Math.floor((tRand() - 0.5) * 18);
+      const warm = Math.floor((tRand() - 0.5) * 10);
+      const grad = tctx.createLinearGradient(tx, ty, tx, ty + th);
+      grad.addColorStop(0, `rgb(${250 + shade * 0.5}, ${240 + shade * 0.5}, ${220 + shade * 0.6})`);
+      grad.addColorStop(0.82, `rgb(${232 + shade + warm}, ${217 + shade}, ${194 + shade - warm * 0.5})`);
+      grad.addColorStop(1, `rgb(${204 + shade}, ${188 + shade}, ${166 + shade})`);
       tctx.fillStyle = grad;
-      tctx.fillRect(tx, ty, rw - 6, rh - 6);
-      // Glaze bevel rim highlight
-      tctx.strokeStyle = 'rgba(255,255,255,0.48)';
-      tctx.lineWidth = 2;
-      tctx.strokeRect(tx + 1.5, ty + 1.5, rw - 9, rh - 9);
+      tctx.fillRect(tx, ty, tw, th);
+      // Soft painterly glaze pooling edge
+      tctx.strokeStyle = 'rgba(130,104,78,0.28)';
+      tctx.lineWidth = 2.5;
+      tctx.strokeRect(tx + 1.5, ty + 1.5, tw - 3, th - 3);
+      // Soft inner warm catch-light
+      tctx.strokeStyle = 'rgba(255,248,232,0.45)';
+      tctx.lineWidth = 1.5;
+      tctx.strokeRect(tx + 3.5, ty + 3.5, tw - 7, th - 7);
     }
   }
-  overlaySurfaceGrain(tctx, 512, 256, 209, 6, 8);
+  overlaySurfaceGrain(tctx, 512, 256, 209, 8, 8);
   const subwayTile = finalizeTexture(tileCanvas, renderer, true, 16, 4);
 
-  // 3. Checkered Cafe Kitchen Floor (far below counter, subtle scuffing & stone grain)
+  // 3. Hand-Painted Warm Cafe Kitchen Floor (cream & muted terracotta-slate tiles, warm grout, soft brushwork)
   const floorCanvas = document.createElement('canvas');
   floorCanvas.width = 512;
   floorCanvas.height = 512;
   const fctx = floorCanvas.getContext('2d')!;
-  fctx.fillStyle = '#ece2d2';
+  const fRand = makeRand(303);
+  fctx.fillStyle = '#9a8874';
   fctx.fillRect(0, 0, 512, 512);
-  fctx.fillStyle = '#483a32';
-  fctx.fillRect(0, 0, 256, 256);
-  fctx.fillRect(256, 256, 256, 256);
-  // Subtle grout crosshairs
-  fctx.strokeStyle = 'rgba(30,22,16,0.36)';
-  fctx.lineWidth = 4;
-  fctx.strokeRect(2, 2, 252, 252);
-  fctx.strokeRect(258, 258, 252, 252);
-  overlaySurfaceGrain(fctx, 512, 512, 311, 10, 24);
+  for (let gy = 0; gy < 2; gy++) {
+    for (let gx = 0; gx < 2; gx++) {
+      const isDark = (gx + gy) % 2 === 0;
+      const x0 = gx * 256 + 6;
+      const y0 = gy * 256 + 6;
+      const sz = 244;
+      const fGrad = fctx.createLinearGradient(x0, y0, x0 + sz, y0 + sz);
+      if (isDark) {
+        fGrad.addColorStop(0, '#5a4940');
+        fGrad.addColorStop(1, '#43352e');
+      } else {
+        fGrad.addColorStop(0, '#efe1c9');
+        fGrad.addColorStop(1, '#dccab0');
+      }
+      fctx.fillStyle = fGrad;
+      fctx.fillRect(x0, y0, sz, sz);
+      // Subtle gouache blotches
+      for (let b = 0; b < 6; b++) {
+        fctx.fillStyle = isDark
+          ? `rgba(110,88,72,${0.08 + fRand() * 0.08})`
+          : `rgba(182,152,116,${0.08 + fRand() * 0.08})`;
+        fctx.beginPath();
+        fctx.arc(x0 + fRand() * sz, y0 + fRand() * sz, 28 + fRand() * 48, 0, Math.PI * 2);
+        fctx.fill();
+      }
+      fctx.strokeStyle = 'rgba(58,40,26,0.34)';
+      fctx.lineWidth = 4;
+      fctx.strokeRect(x0 + 2, y0 + 2, sz - 4, sz - 4);
+    }
+  }
+  overlaySurfaceGrain(fctx, 512, 512, 311, 11, 26);
   const cafeFloor = finalizeTexture(floorCanvas, renderer, true, 18, 64);
 
   // 4. Molten Bubbling Cheese River
@@ -280,11 +327,24 @@ export function createProceduralTextures(
   csCanvas.height = 512;
   const csctx = csCanvas.getContext('2d')!;
   const csGrad = csctx.createLinearGradient(0, 0, 512, 512);
-  csGrad.addColorStop(0, '#ffd440');
-  csGrad.addColorStop(0.5, '#ffbe20');
-  csGrad.addColorStop(1, '#f2a814');
+  csGrad.addColorStop(0, '#ffcf3a');
+  csGrad.addColorStop(0.5, '#f6b118');
+  csGrad.addColorStop(1, '#e3920b');
   csctx.fillStyle = csGrad;
   csctx.fillRect(0, 0, 512, 512);
+  // Creamy hand-painted curd dapple
+  for (let d = 0; d < 28; d++) {
+    const cx = (d * 97 + 31) % 512;
+    const cy = (d * 149 + 47) % 512;
+    const cr = 26 + (d % 4) * 18;
+    const cg = csctx.createRadialGradient(cx, cy, 4, cx, cy, cr);
+    cg.addColorStop(0, d % 2 === 0 ? 'rgba(255,238,148,0.22)' : 'rgba(214,126,12,0.16)');
+    cg.addColorStop(1, 'rgba(255,200,40,0)');
+    csctx.fillStyle = cg;
+    csctx.beginPath();
+    csctx.arc(cx, cy, cr, 0, Math.PI * 2);
+    csctx.fill();
+  }
   const holes = [
     [96, 120, 44],
     [344, 96, 32],
@@ -297,22 +357,22 @@ export function createProceduralTextures(
     [388, 262, 18],
   ];
   for (const [hx, hy, hr] of holes) {
-    // Warm inner lip highlight
-    csctx.fillStyle = 'rgba(255,238,162,0.42)';
+    // Warm sunlit inner lip highlight
+    csctx.fillStyle = 'rgba(255,236,154,0.5)';
     csctx.beginPath();
-    csctx.arc(hx + 2, hy + 2, hr + 4, 0, Math.PI * 2);
+    csctx.arc(hx + 2.5, hy + 2.5, hr + 4.5, 0, Math.PI * 2);
     csctx.fill();
     const hg = csctx.createRadialGradient(hx - hr * 0.25, hy - hr * 0.25, 3, hx, hy, hr);
-    hg.addColorStop(0, '#9c5200');
-    hg.addColorStop(0.6, '#cf7d00');
-    hg.addColorStop(0.88, '#e8a20a');
-    hg.addColorStop(1, '#f4b50f');
+    hg.addColorStop(0, '#8f4700');
+    hg.addColorStop(0.6, '#c47100');
+    hg.addColorStop(0.88, '#df9608');
+    hg.addColorStop(1, '#edaa0e');
     csctx.fillStyle = hg;
     csctx.beginPath();
     csctx.arc(hx, hy, hr, 0, Math.PI * 2);
     csctx.fill();
   }
-  overlaySurfaceGrain(csctx, 512, 512, 509, 10, 0);
+  overlaySurfaceGrain(csctx, 512, 512, 509, 11, 0);
   const cheeseSkin = finalizeTexture(csCanvas, renderer, true, 1, 1);
 
   // 6. Conveyor Belts (vulcanized textured rubber tread ribs + worn chevrons)
@@ -363,31 +423,31 @@ export function createProceduralTextures(
   cbCanvas.height = 512;
   const cbctx = cbCanvas.getContext('2d')!;
   const cbRand = makeRand(707);
-  cbctx.fillStyle = '#e0bc8d';
+  cbctx.fillStyle = '#dcb482';
   cbctx.fillRect(0, 0, 512, 512);
   for (let i = 0; i < 8; i++) {
-    cbctx.fillStyle = i % 2 === 0 ? 'rgba(176,120,62,0.22)' : 'rgba(255,244,224,0.22)';
+    cbctx.fillStyle = i % 2 === 0 ? 'rgba(162,102,48,0.26)' : 'rgba(255,238,208,0.22)';
     cbctx.fillRect(i * 64, 0, 64, 512);
-    for (let g = 0; g < 18; g++) {
-      cbctx.strokeStyle = 'rgba(120,72,28,0.12)';
-      cbctx.lineWidth = 1;
+    for (let g = 0; g < 22; g++) {
+      cbctx.strokeStyle = g % 3 === 0 ? 'rgba(104,58,22,0.2)' : 'rgba(255,232,190,0.12)';
+      cbctx.lineWidth = 1.1;
       const gx = i * 64 + cbRand() * 64;
       cbctx.beginPath();
       cbctx.moveTo(gx, 0);
-      cbctx.lineTo(gx + (cbRand() - 0.5) * 10, 512);
+      cbctx.lineTo(gx + (cbRand() - 0.5) * 14, 512);
       cbctx.stroke();
     }
-    cbctx.fillStyle = 'rgba(110,66,24,0.2)';
-    cbctx.fillRect(i * 64, 0, 2, 512);
+    cbctx.fillStyle = 'rgba(92,52,18,0.28)';
+    cbctx.fillRect(i * 64, 0, 2.5, 512);
   }
-  // Routed recessed edge juice groove
-  cbctx.strokeStyle = '#8b5e32';
+  // Routed recessed edge juice groove with warm highlight lip
+  cbctx.strokeStyle = '#7e5026';
   cbctx.lineWidth = 18;
   cbctx.strokeRect(26, 26, 460, 460);
-  cbctx.strokeStyle = 'rgba(255,238,210,0.3)';
+  cbctx.strokeStyle = 'rgba(255,234,198,0.38)';
   cbctx.lineWidth = 4;
   cbctx.strokeRect(16, 16, 480, 480);
-  overlaySurfaceGrain(cbctx, 512, 512, 719, 10, 88);
+  overlaySurfaceGrain(cbctx, 512, 512, 719, 11, 96);
   const cuttingBoard = finalizeTexture(cbCanvas, renderer, true, 1, 1);
 
   // 8. Multi-stop Soft Radial Contact Shadow (crisp grounding core + smooth AO penumbra)

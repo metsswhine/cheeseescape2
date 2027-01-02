@@ -51,13 +51,18 @@ const CINEMA_SHADER = {
     // Lightweight single-pass Depth-based SSAO / Contact AO
     uSsaoEnabled: { value: 1.0 },
     uSsaoSamples: { value: 10.0 },
-    uSsaoStrength: { value: 0.36 },
+    uSsaoStrength: { value: 0.42 },
     // Lightweight Screen-Space Reflection Sheen (SSR-lite for glossy lower surfaces)
-    uSsrStrength: { value: 0.22 },
-    // Height-attenuated Volumetric Fog (synced to active stage mood)
+    uSsrStrength: { value: 0.16 },
+    // Selective hand-painted warm-ink contour edges (zero extra pass — reuses tDepth & viewNormal!)
+    uOutlineStrength: { value: 0.28 },
+    uOutlineColor: { value: new THREE.Color(0x2b1a10) },
+    // Subtle watercolor/gouache paper tooth grain
+    uPaperGrain: { value: 0.018 },
+    // Height-attenuated Volumetric Fog (kept crisp to avoid white wash)
     uVolFogEnabled: { value: 1.0 },
-    uFogColor: { value: new THREE.Color(0xf2dfc0) },
-    uFogDensity: { value: 0.008 },
+    uFogColor: { value: new THREE.Color(0xe5cca4) },
+    uFogDensity: { value: 0.003 },
     // Dynamic DOF
     uDofEnabled: { value: 1.0 },
     uFocusDist: { value: 11.5 },
@@ -107,6 +112,9 @@ const CINEMA_SHADER = {
     uniform float uSsaoSamples;
     uniform float uSsaoStrength;
     uniform float uSsrStrength;
+    uniform float uOutlineStrength;
+    uniform vec3 uOutlineColor;
+    uniform float uPaperGrain;
 
     uniform float uVolFogEnabled;
     uniform vec3 uFogColor;
@@ -285,9 +293,9 @@ const CINEMA_SHADER = {
       float distFromCenter = length(aspectVec);
       float edgeMask = smoothstep(0.18, 0.78, distFromCenter);
 
-      // Single hardware depth fetch shared by SSAO, SSR-lite, Volumetric Fog, and DOF
+      // Single hardware depth fetch shared by SSAO, SSR-lite, Contours, Volumetric Fog, and DOF
       float centerZ = linearizeDepth(texture2D(tDepth, uv).x);
-      bool needNormals = (uSsaoEnabled > 0.5 || uSsrStrength > 0.005) && centerZ < 68.0;
+      bool needNormals = (uSsaoEnabled > 0.5 || uSsrStrength > 0.005 || uOutlineStrength > 0.005) && centerZ < 68.0;
       vec3 viewNormal = needNormals ? reconstructNormal(uv, centerZ, invRes) : vec3(0.0, 0.0, 1.0);
       vec3 viewPos = (uSsrStrength > 0.005 || uVolFogEnabled > 0.5)
         ? reconstructViewPos(uv, centerZ)
@@ -362,18 +370,33 @@ const CINEMA_SHADER = {
         col *= ao;
       }
 
+      // --- 3b. Lightweight Selective Hand-Painted Warm-Ink Contour Lines ---
+      if (uOutlineStrength > 0.005 && centerZ > 0.5 && centerZ < 54.0) {
+        vec2 oStep = invRes * clamp(1.35 - centerZ * 0.014, 0.8, 1.3);
+        float zR = linearizeDepth(texture2D(tDepth, clamp(uv + vec2(oStep.x, 0.0), 0.001, 0.999)).x);
+        float zL = linearizeDepth(texture2D(tDepth, clamp(uv - vec2(oStep.x, 0.0), 0.001, 0.999)).x);
+        float zU = linearizeDepth(texture2D(tDepth, clamp(uv + vec2(0.0, oStep.y), 0.001, 0.999)).x);
+        float zD = linearizeDepth(texture2D(tDepth, clamp(uv - vec2(0.0, oStep.y), 0.001, 0.999)).x);
+        // Relative depth discontinuity keeps distant silhouettes clean & prevents thick noisy blobs
+        float maxDiff = max(max(abs(zR - centerZ), abs(zL - centerZ)), max(abs(zU - centerZ), abs(zD - centerZ)));
+        float edgeThresh = max(0.08, centerZ * 0.042);
+        float depthEdge = smoothstep(edgeThresh, edgeThresh * 2.5, maxDiff);
+        float distFade = 1.0 - smoothstep(22.0, 52.0, centerZ);
+        float edgeMaskInk = depthEdge * distFade * uOutlineStrength;
+        col = mix(col, uOutlineColor * (0.45 + 0.55 * col), clamp(edgeMaskInk, 0.0, 0.42));
+      }
+
       // --- 4. Lightweight SSR-lite sheen on glossy lower-viewport surfaces ---
       if (uSsrStrength > 0.005) {
         col += computeSSRLite(uv, centerZ, viewNormal, viewPos, col);
       }
 
-      // --- 5. Subtle Height-Attenuated Volumetric Atmospheric Haze ---
-      if (uVolFogEnabled > 0.5 && centerZ > 4.0) {
-        float heightFactor = exp(-max(0.0, viewPos.y + 3.2) * 0.16);
-        float distFactor = 1.0 - exp(-pow(max(0.0, centerZ - 4.0) * uFogDensity * 1.15, 1.35));
-        // Gentle upper-horizon scattering glint
-        float scatter = 0.04 * smoothstep(0.42, 0.95, uv.y) * smoothstep(14.0, 60.0, centerZ);
-        float haze = clamp(distFactor * (0.38 * heightFactor + 0.14) + scatter, 0.0, 0.34);
+      // --- 5. Crisp Minimal Height-Attenuated Atmospheric Depth (keeps background art sharp & haze-free) ---
+      if (uVolFogEnabled > 0.5 && centerZ > 14.0) {
+        float heightFactor = exp(-max(0.0, viewPos.y + 3.0) * 0.24);
+        float distFactor = 1.0 - exp(-pow(max(0.0, centerZ - 14.0) * uFogDensity * 0.85, 1.4));
+        float scatter = 0.004 * smoothstep(0.62, 0.98, uv.y) * smoothstep(32.0, 88.0, centerZ);
+        float haze = clamp(distFactor * (0.11 * heightFactor + 0.035) + scatter, 0.0, 0.055);
         col = mix(col, uFogColor, haze);
       }
 
@@ -400,8 +423,14 @@ const CINEMA_SHADER = {
       col = mix(col, col * col * 3.0, (uContrast - 1.0) * 0.22 * (1.0 - smoothstep(0.5, 1.6, luma)));
 
       float newLuma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      float satFactor = mix(uSaturation, 1.0, smoothstep(0.75, 1.5, newLuma) * 0.4);
+      float satFactor = mix(uSaturation, 1.0, smoothstep(0.78, 1.5, newLuma) * 0.35);
       col = mix(vec3(newLuma), col, satFactor);
+
+      // --- 7b. Delicate Warm Watercolor / Gouache Paper Grain ---
+      if (uPaperGrain > 0.001) {
+        float grain = (hash12(floor(uv * uResolution * 0.5)) - 0.5) * uPaperGrain;
+        col += vec3(grain * 1.06, grain * 0.98, grain * 0.86);
+      }
 
       // --- 8. Dynamic Speed Lines (boost / high-speed dash only) ---
       if (uSpeedLines > 0.01) {
@@ -668,23 +697,31 @@ export class CinematicPostProcessor {
     if (!this.cinemaPass) return;
     const u = this.cinemaPass.uniforms;
     if (isNightOrMoody) {
-      u.uLift.value.set(-0.02, 0.0, 0.045);
-      u.uGamma.value.set(1.02, 1.0, 1.03);
-      u.uGain.value.set(1.06, 1.02, 0.96);
-      u.uSaturation.value = 1.1;
-      u.uContrast.value = 1.06;
-    } else if (isReturn) {
-      u.uLift.value.set(0.02, -0.005, -0.025);
-      u.uGamma.value.set(1.03, 0.99, 0.96);
-      u.uGain.value.set(1.09, 1.01, 0.92);
+      u.uLift.value.set(-0.016, -0.006, 0.038);
+      u.uGamma.value.set(1.0, 1.0, 1.02);
+      u.uGain.value.set(1.03, 1.01, 0.97);
       u.uSaturation.value = 1.12;
-      u.uContrast.value = 1.07;
+      u.uContrast.value = 1.08;
+      u.uOutlineColor.value.setHex(0x1b1526);
+      u.uOutlineStrength.value = 0.24;
+    } else if (isReturn) {
+      // Golden-hour storybook return: warm sunset accent without washing out material identity
+      u.uLift.value.set(0.006, -0.008, 0.016);
+      u.uGamma.value.set(1.01, 0.995, 0.98);
+      u.uGain.value.set(1.06, 1.0, 0.93);
+      u.uSaturation.value = 1.14;
+      u.uContrast.value = 1.09;
+      u.uOutlineColor.value.setHex(0x2d1a12);
+      u.uOutlineStrength.value = 0.26;
     } else {
-      u.uLift.value.set(-0.015, 0.002, 0.028);
-      u.uGamma.value.set(1.01, 1.01, 0.99);
-      u.uGain.value.set(1.06, 1.03, 0.96);
-      u.uSaturation.value = 1.08;
-      u.uContrast.value = 1.04;
+      // Balanced feature-film daylight palette: true colors per material with cool slate shadows
+      u.uLift.value.set(-0.014, -0.004, 0.022);
+      u.uGamma.value.set(1.0, 1.0, 1.0);
+      u.uGain.value.set(1.03, 1.01, 0.98);
+      u.uSaturation.value = 1.13;
+      u.uContrast.value = 1.08;
+      u.uOutlineColor.value.setHex(0x261b14);
+      u.uOutlineStrength.value = 0.24;
     }
   }
 
@@ -743,7 +780,7 @@ export class CinematicPostProcessor {
       Math.max(1, Math.floor(size.x / 2)),
       Math.max(1, Math.floor(size.y / 2)),
     );
-    this.bloomPass = new UnrealBloomPass(halfRes, 0.24, 0.42, 0.88);
+    this.bloomPass = new UnrealBloomPass(halfRes, 0.055, 0.22, 1.32);
     this.composer.addPass(this.bloomPass);
 
     const cinemaPass = new ShaderPass(CINEMA_SHADER);
@@ -777,18 +814,20 @@ export class CinematicPostProcessor {
 
     u.uSsaoEnabled.value = s.ssaoEnabled ? 1.0 : 0.0;
     u.uSsaoSamples.value = isHigh ? 10.0 : 6.0;
-    u.uSsaoStrength.value = isHigh ? 0.36 : 0.28;
+    u.uSsaoStrength.value = isHigh ? 0.46 : 0.36;
     u.uSsrStrength.value =
-      s.reflectionQuality === 'high' ? 0.22 : s.reflectionQuality === 'medium' ? 0.12 : 0.0;
+      s.reflectionQuality === 'high' ? 0.14 : s.reflectionQuality === 'medium' ? 0.09 : 0.0;
+    u.uOutlineStrength.value = s.preset === 'low' ? 0.16 : 0.24;
     u.uVolFogEnabled.value = s.volumetricFogEnabled ? 1.0 : 0.0;
     u.uDofEnabled.value = s.dofEnabled ? 1.0 : 0.0;
     u.uMotionBlurEnabled.value = s.motionBlurEnabled ? 1.0 : 0.0;
     u.uBlurSamples.value = isHigh ? 8.0 : 4.0;
 
+    // Restrained crisp bloom strictly on bright speculars & pickups (zero white haze wash)
     this.bloomPass.enabled = s.preset !== 'low' || s.volumetricFogEnabled;
-    this.bloomPass.strength = isHigh ? 0.25 : 0.18;
-    this.bloomPass.radius = isHigh ? 0.44 : 0.34;
-    this.bloomPass.threshold = isHigh ? 0.86 : 0.94;
+    this.bloomPass.strength = isHigh ? 0.055 : 0.035;
+    this.bloomPass.radius = isHigh ? 0.22 : 0.18;
+    this.bloomPass.threshold = isHigh ? 1.32 : 1.38;
 
     this.fxaaPass.enabled = s.aaEnabled;
   }
@@ -833,16 +872,16 @@ export class CinematicPostProcessor {
       dt,
     );
 
-    // 1. Dynamic DOF
+    // 1. Dynamic DOF (keep active running crystal clear so contours read sharply)
     const targetDof = !this.settings.dofEnabled
       ? 0.0
       : state.gameState === 'catReveal'
-        ? 0.62
+        ? 0.34
         : state.gameState === 'clear' || state.gameState === 'gameover'
-          ? 0.56
+          ? 0.28
           : state.gameState === 'title' || state.gameState === 'countdown'
-            ? 0.46
-            : 0.14;
+            ? 0.2
+            : 0.0;
     this.smoothDof = THREE.MathUtils.damp(this.smoothDof, targetDof, 4.5, dt);
 
     // 2. Velocity-separated Motion Blur
@@ -896,9 +935,9 @@ export class CinematicPostProcessor {
         : 0;
     this.smoothDanger = THREE.MathUtils.damp(this.smoothDanger, targetDanger, 8.0, dt);
 
-    // Modulate Bloom delicately on pickup & goal moments
-    const baseBloom = deriveLegacyQuality(this.settings) === 'high' ? 0.25 : 0.17;
-    this.bloomPass.strength = baseBloom + this.pickupPulse * 0.16 + this.goalFlare * 0.14;
+    // Modulate Bloom delicately on pickup & goal moments (keep normal frames crisp & haze-free)
+    const baseBloom = deriveLegacyQuality(this.settings) === 'high' ? 0.09 : 0.06;
+    this.bloomPass.strength = baseBloom + this.pickupPulse * 0.11 + this.goalFlare * 0.1;
 
     // Upload uniforms
     const u = this.cinemaPass.uniforms;

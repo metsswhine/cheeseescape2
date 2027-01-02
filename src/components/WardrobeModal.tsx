@@ -207,7 +207,7 @@ export function WardrobeModal({
       className="fixed inset-0 z-40 flex flex-col bg-[#1a120d] text-[#fff8ee]"
       role="dialog"
       aria-modal="true"
-      aria-label="着替える"
+      aria-label="ドレスルーム"
     >
       {/* Top Bar */}
       <div className="flex items-center justify-between border-b border-white/10 bg-[#231812]/92 px-4 py-3 backdrop-blur-md shrink-0 z-10">
@@ -217,7 +217,7 @@ export function WardrobeModal({
           </div>
           <div className="min-w-0">
             <h2 className="font-display text-lg font-extrabold leading-tight text-[#ffe58f]">
-              着替える
+              ドレスルーム
             </h2>
             <p className="text-[11px] text-[#d6c2a5] font-num">
               所持衣装 {costumes.ownedIds.length}/{TOTAL_COSTUMES} · 能力変化なし

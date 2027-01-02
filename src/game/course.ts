@@ -5,6 +5,7 @@ import type { CourseObstacle } from './obstacles';
 import {
   createBeveledBoxGeometry,
   createChamferedCylinderGeometry,
+  createCheeseWedgeGeometry,
   createHelixSpringGeometry,
   createHollowSpoonBowlGeometry,
   createLatheMugGeometry,
@@ -14,7 +15,12 @@ import {
   createSpoonHandleGeometry,
   createTurnedHandleGeometry,
 } from './geometryCraft';
-import { enhanceGLBMaterials } from './pbrLibrary';
+import {
+  applyPainterlyShading,
+  buildUpgradedMaterial,
+  enhanceGLBMaterials,
+  ensureBoxProjectedUVs,
+} from './pbrLibrary';
 import type { ProceduralTextureSet } from './textures';
 import type { ObstacleKind, StageId } from './types';
 
@@ -446,12 +452,404 @@ function buildLivingRoomFromGLB(
   // while preserving exact geometry, names, hierarchy, transforms, and artist palette!
   enhanceGLBMaterials(model, textures.pbr);
 
-  // Ensure soft shadow reception across living room meshes
+  // World-space un-stretched UVs on carpet runner, area rug, oak floor & walls so weaves/planks never tile rigidly
   model.traverse((obj) => {
-    if ((obj as THREE.Mesh).isMesh) {
-      obj.receiveShadow = true;
+    if (!(obj as THREE.Mesh).isMesh) return;
+    const mesh = obj as THREE.Mesh;
+    mesh.receiveShadow = true;
+    const nm = norm(mesh.name || '');
+    if (nm.includes('continuous race course')) {
+      ensureBoxProjectedUVs(mesh.geometry, 4.6, true);
+    } else if (nm.includes('oversized living room rug')) {
+      ensureBoxProjectedUVs(mesh.geometry, 5.8, true);
+    } else if (nm.includes('entire living room floor')) {
+      ensureBoxProjectedUVs(mesh.geometry, 6.2, true);
+    } else if (nm.includes('side wall') || nm.includes('far end wall')) {
+      ensureBoxProjectedUVs(mesh.geometry, 5.4, true);
     }
   });
+
+  // ---- Stage 2 Feature-Film Background Art Pass (zero track/collision/layout changes!) ----
+  const b = textures.pbr.bundles;
+  const bookPalette = [
+    0x6e2d2d, 0x2f523b, 0x2f4863, 0xb88936, 0x3b696d, 0x61425d,
+    0xc8bca3, 0x573b2c, 0x8f4c36, 0x4b5c43, 0x49546a, 0x8d7249,
+  ];
+  const leafPalette = [0x4c7c3e, 0x5c8c44, 0x3f6b35, 0x699449, 0x487440, 0x558442];
+  const woodTintByRole: Record<string, number> = {
+    'coffee table': 0x9c6e46,
+    'dining table': 0xa87c52,
+    'dining chair': 0x976944,
+    bookshelf: 0x8f6644,
+    'tv cabinet': 0x7d583d,
+    'toy chest': 0xae7f52,
+  };
+  const sharedContactMat = new THREE.MeshBasicMaterial({
+    map: textures.contactShadow,
+    color: 0x221b18,
+    transparent: true,
+    opacity: 0.34,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+  });
+  const sharedBrassMat = new THREE.MeshStandardMaterial({
+    color: 0xc89a4a,
+    map: b.metalAged.map,
+    normalMap: b.metalAged.normalMap,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughnessMap: b.metalAged.roughnessMap,
+    roughness: 0.34,
+    metalness: 0.82,
+    envMapIntensity: 1.25,
+  });
+  applyPainterlyShading(sharedBrassMat, 'metal');
+  const sharedBandMat = new THREE.MeshStandardMaterial({
+    color: 0xdcc084,
+    map: b.paper.map,
+    roughness: 0.62,
+    metalness: 0.25,
+  });
+  const sharedCeramicVaseMat = new THREE.MeshPhysicalMaterial({
+    color: 0x567782,
+    map: b.ceramic.map,
+    normalMap: b.ceramic.normalMap,
+    normalScale: new THREE.Vector2(0.32, 0.32),
+    roughnessMap: b.ceramic.roughnessMap,
+    roughness: 0.36,
+    clearcoat: 0.42,
+    clearcoatRoughness: 0.2,
+  });
+  applyPainterlyShading(sharedCeramicVaseMat, 'default');
+  const sharedCreamBowlMat = new THREE.MeshPhysicalMaterial({
+    color: 0xe6dcc9,
+    map: b.ceramic.map,
+    normalMap: b.ceramic.normalMap,
+    normalScale: new THREE.Vector2(0.28, 0.28),
+    roughness: 0.4,
+    clearcoat: 0.35,
+  });
+  applyPainterlyShading(sharedCreamBowlMat, 'default');
+  const sharedExtraLeafMat = new THREE.MeshPhysicalMaterial({
+    color: 0x4f7f40,
+    map: b.foliage.map,
+    normalMap: b.foliage.normalMap,
+    normalScale: new THREE.Vector2(0.54, 0.54),
+    roughnessMap: b.foliage.roughnessMap,
+    roughness: 0.72,
+    sheen: 0.28,
+    sheenRoughness: 0.74,
+    sheenColor: new THREE.Color(0xaad97a),
+    side: THREE.DoubleSide,
+  });
+  applyPainterlyShading(sharedExtraLeafMat, 'foliage');
+
+  const shadowPlaneGeo = new THREE.PlaneGeometry(1, 1);
+  shadowPlaneGeo.rotateX(-Math.PI / 2);
+
+  const hashIndex = (s: string): number => {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return Math.abs(h);
+  };
+
+  let bookIdx = 0;
+  let leafIdx = 0;
+  let coffeeTableTop: THREE.Mesh | null = null;
+  let diningTableTop: THREE.Mesh | null = null;
+  let tvCabinetBody: THREE.Mesh | null = null;
+  let areaRugMesh: THREE.Mesh | null = null;
+  const shadowTargets: { box: THREE.Box3; opacity: number; pad: number }[] = [];
+  const potMeshes: THREE.Mesh[] = [];
+
+  const furnitureMatCache = new Map<string, THREE.Material>();
+  model.updateMatrixWorld(true);
+  const floorY = -surfaceTopY * 0 + 0.015; // track top is Y=0; living floor sits just beneath runner
+
+  // Measure actual living-room floor Y once from Entire living room floor mesh
+  let livingFloorY = -0.05 * LIVING_SCALE;
+  model.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh && norm(obj.name || '').includes('entire living room floor')) {
+      livingFloorY = new THREE.Box3().setFromObject(obj).max.y + 0.012;
+    }
+  });
+
+  const bookMeshes: THREE.Mesh[] = [];
+  model.traverse((obj) => {
+    if (!(obj as THREE.Mesh).isMesh) return;
+    const mesh = obj as THREE.Mesh;
+    const nm = norm(mesh.name || '');
+
+    if (nm.includes('giant upright book')) {
+      bookMeshes.push(mesh);
+      return;
+    }
+
+    // Individual natural green variation per plant leaf (prevents flat single-green foliage!)
+    if (nm.includes('plant leaf') && mesh.material instanceof THREE.MeshStandardMaterial) {
+      const colHex = leafPalette[leafIdx % leafPalette.length];
+      const mat = mesh.material.clone();
+      mat.color.setHex(colHex);
+      mat.side = THREE.DoubleSide;
+      mesh.material = mat;
+      // Subtle organic size/pitch variation keeping stem attachment intact
+      const jitter = ((leafIdx * 37) % 11) / 11 - 0.5;
+      mesh.scale.multiplyScalar(0.92 + ((leafIdx * 19) % 7) * 0.03);
+      mesh.rotation.z += jitter * 0.09;
+      leafIdx++;
+      return;
+    }
+
+    // Distinct aged wood tone per furniture piece
+    if (mesh.material instanceof THREE.MeshStandardMaterial) {
+      const matName = (mesh.material.name || '').toLowerCase();
+      if (matName.includes('oak') || matName.includes('wood')) {
+        for (const [role, tint] of Object.entries(woodTintByRole)) {
+          if (nm.includes(role)) {
+            const key = `${mesh.material.uuid}:${role}`;
+            let custom = furnitureMatCache.get(key);
+            if (!custom) {
+              const cloned = mesh.material.clone();
+              cloned.color.lerp(new THREE.Color(tint), 0.36);
+              custom = cloned;
+              furnitureMatCache.set(key, custom);
+            }
+            mesh.material = custom;
+            break;
+          }
+        }
+      }
+    }
+
+    if (nm.includes('huge coffee table top')) coffeeTableTop = mesh;
+    else if (nm.includes('dining table top')) diningTableTop = mesh;
+    else if (nm === 'tv cabinet') tvCabinetBody = mesh;
+    else if (nm.includes('oversized living room rug')) areaRugMesh = mesh;
+    else if (nm.includes('indoor plant pot')) potMeshes.push(mesh);
+
+    if (
+      nm === 'giant sofa base' ||
+      nm === 'tv cabinet' ||
+      nm === 'large toy chest' ||
+      nm === 'large footstool'
+    ) {
+      shadowTargets.push({ box: new THREE.Box3().setFromObject(mesh), opacity: 0.4, pad: 1.18 });
+    } else if (nm === 'huge coffee table top' || nm === 'dining table top') {
+      shadowTargets.push({ box: new THREE.Box3().setFromObject(mesh), opacity: 0.3, pad: 1.08 });
+    } else if (nm.includes('bookshelf upright')) {
+      shadowTargets.push({ box: new THREE.Box3().setFromObject(mesh), opacity: 0.34, pad: 1.25 });
+    } else if (nm.includes('indoor plant pot')) {
+      shadowTargets.push({ box: new THREE.Box3().setFromObject(mesh), opacity: 0.36, pad: 1.4 });
+    }
+  });
+
+  // Apply individual colors, height/depth variation & subtle spine bands to all 24 bookshelf books!
+  for (const mesh of bookMeshes) {
+    const hVal = hashIndex(mesh.name || String(bookIdx));
+    const colHex = bookPalette[bookIdx % bookPalette.length];
+    const srcMat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+    if (srcMat instanceof THREE.MeshStandardMaterial) {
+      const bMat = srcMat.clone();
+      bMat.color.setHex(colHex);
+      bMat.roughness = 0.86 + ((hVal % 7) * 0.015);
+      mesh.material = bMat;
+    }
+
+    // Measure pre-scale box so bottom stays firmly seated on shelf after height variation
+    mesh.updateMatrixWorld(true);
+    const beforeBox = new THREE.Box3().setFromObject(mesh);
+    const beforeMinY = beforeBox.min.y;
+    const hScale = 0.84 + ((hVal % 13) / 12) * 0.28;
+    const dScale = 0.9 + (((hVal >> 4) % 7) / 6) * 0.16;
+    mesh.scale.y *= hScale;
+    mesh.scale.z *= dScale;
+    mesh.updateMatrixWorld(true);
+    const afterBox = new THREE.Box3().setFromObject(mesh);
+    const deltaY = (beforeMinY - afterBox.min.y) / LIVING_SCALE;
+    mesh.position.y += deltaY;
+
+    // Add thin decorative cloth/foil spine band on each upright book (local geometry space!)
+    mesh.geometry.computeBoundingBox();
+    const lb = mesh.geometry.boundingBox;
+    if (lb) {
+      const bw = lb.max.x - lb.min.x;
+      const bh = lb.max.y - lb.min.y;
+      const bd = lb.max.z - lb.min.z;
+      const band = new THREE.Mesh(
+        new THREE.BoxGeometry(bw * 1.03, Math.max(0.025, bh * 0.085), bd * 1.03),
+        sharedBandMat,
+      );
+      band.position.set(
+        (lb.min.x + lb.max.x) * 0.5,
+        (lb.min.y + lb.max.y) * 0.5 + bh * (((hVal % 5) - 2) * 0.1),
+        (lb.min.z + lb.max.z) * 0.5,
+      );
+      mesh.add(band);
+    }
+    bookIdx++;
+  }
+
+  // Soft grounded contact shadows beneath furniture, pots & rug
+  for (const t of shadowTargets) {
+    const size = t.box.getSize(new THREE.Vector3());
+    const center = t.box.getCenter(new THREE.Vector3());
+    const sMat = t.opacity === 0.4 ? sharedContactMat : sharedContactMat.clone();
+    sMat.opacity = t.opacity;
+    const plane = new THREE.Mesh(shadowPlaneGeo, sMat);
+    plane.position.set(center.x, livingFloorY + 0.004, center.z);
+    plane.scale.set(size.x * t.pad, 1, size.z * t.pad);
+    group.add(plane);
+  }
+
+  // Soft contact shadow + delicate stitched edge fringe on Oversized living room rug
+  if (areaRugMesh) {
+    const rb = new THREE.Box3().setFromObject(areaRugMesh);
+    const rs = rb.getSize(new THREE.Vector3());
+    const rc = rb.getCenter(new THREE.Vector3());
+    const rugShadowMat = sharedContactMat.clone();
+    rugShadowMat.opacity = 0.22;
+    const rugShadow = new THREE.Mesh(shadowPlaneGeo, rugShadowMat);
+    rugShadow.position.set(rc.x, livingFloorY + 0.002, rc.z);
+    rugShadow.scale.set(rs.x * 1.05, 1, rs.z * 1.05);
+    group.add(rugShadow);
+
+    // Subtle woven fringe tassels along the rug ends
+    const fringeMat = new THREE.MeshStandardMaterial({
+      color: 0xdccbb0,
+      map: b.fabric.map,
+      roughness: 0.96,
+    });
+    applyPainterlyShading(fringeMat, 'fabric');
+    const tasselGeo = new THREE.BoxGeometry(0.14, 0.04, 0.42);
+    const count = Math.min(28, Math.max(10, Math.floor(rs.x / 0.95)));
+    for (const edgeZ of [rb.min.z - 0.16, rb.max.z + 0.16]) {
+      for (let i = 0; i < count; i++) {
+        const u = count <= 1 ? 0.5 : i / (count - 1);
+        const tassel = new THREE.Mesh(tasselGeo, fringeMat);
+        tassel.position.set(rb.min.x + 0.4 + u * (rs.x - 0.8), rb.min.y + 0.03, edgeZ);
+        tassel.rotation.y = ((i % 3) - 1) * 0.06;
+        group.add(tassel);
+      }
+    }
+  }
+
+  // Aged brass knobs on the TV cabinet front
+  if (tvCabinetBody) {
+    const tb = new THREE.Box3().setFromObject(tvCabinetBody);
+    const ts = tb.getSize(new THREE.Vector3());
+    const tc = tb.getCenter(new THREE.Vector3());
+    const knobGeo = new THREE.SphereGeometry(0.14, 12, 10);
+    const faceSign = tc.x > 0 ? -1 : 1;
+    const faceX = faceSign < 0 ? tb.min.x - 0.08 : tb.max.x + 0.08;
+    for (const zFrac of [-0.28, -0.06, 0.06, 0.28]) {
+      const knob = new THREE.Mesh(knobGeo, sharedBrassMat);
+      knob.position.set(faceX, tc.y + ts.y * 0.06, tc.z + ts.z * zFrac);
+      group.add(knob);
+    }
+  }
+
+  // Lived-in tabletop props: ceramic vase + stacked mini books on Coffee table
+  if (coffeeTableTop) {
+    const cb = new THREE.Box3().setFromObject(coffeeTableTop);
+    const cc = cb.getCenter(new THREE.Vector3());
+    const cs = cb.getSize(new THREE.Vector3());
+    const topY = cb.max.y;
+
+    const stackGroup = new THREE.Group();
+    stackGroup.position.set(cc.x + cs.x * 0.2, topY, cc.z + cs.z * 0.12);
+    const sBook1 = new THREE.Mesh(createBeveledBoxGeometry(1.7, 0.26, 1.25, 0.04, 2), new THREE.MeshStandardMaterial({ color: 0x355346, map: b.paper.map, roughness: 0.88 }));
+    sBook1.position.y = 0.13;
+    sBook1.rotation.y = 0.16;
+    const sBook2 = new THREE.Mesh(createBeveledBoxGeometry(1.42, 0.22, 1.05, 0.04, 2), new THREE.MeshStandardMaterial({ color: 0xa66b43, map: b.paper.map, roughness: 0.88 }));
+    sBook2.position.y = 0.37;
+    sBook2.rotation.y = -0.1;
+    sBook1.castShadow = true;
+    sBook2.castShadow = true;
+    stackGroup.add(sBook1, sBook2);
+    group.add(stackGroup);
+
+    const vaseGroup = new THREE.Group();
+    vaseGroup.position.set(cc.x - cs.x * 0.16, topY, cc.z - cs.z * 0.14);
+    const vasePts = [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(0.36, 0.0),
+      new THREE.Vector2(0.54, 0.42),
+      new THREE.Vector2(0.46, 0.92),
+      new THREE.Vector2(0.24, 1.32),
+      new THREE.Vector2(0.28, 1.48),
+      new THREE.Vector2(0.22, 1.48),
+    ];
+    const vase = new THREE.Mesh(new THREE.LatheGeometry(vasePts, 20), sharedCeramicVaseMat);
+    vase.castShadow = true;
+    vaseGroup.add(vase);
+    const sprigGeo = new THREE.ConeGeometry(0.16, 0.85, 6);
+    sprigGeo.scale(1.0, 1.0, 0.18);
+    for (let s = 0; s < 3; s++) {
+      const leaf = new THREE.Mesh(sprigGeo, sharedExtraLeafMat);
+      leaf.position.set((s - 1) * 0.16, 1.82 + (s % 2) * 0.14, (s - 1) * 0.06);
+      leaf.rotation.z = (s - 1) * 0.32;
+      leaf.rotation.y = s * 0.9;
+      vaseGroup.add(leaf);
+    }
+    group.add(vaseGroup);
+  }
+
+  // Ceramic fruit bowl on Dining table
+  if (diningTableTop) {
+    const db = new THREE.Box3().setFromObject(diningTableTop);
+    const dc = db.getCenter(new THREE.Vector3());
+    const bowlPts = [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(0.48, 0.0),
+      new THREE.Vector2(0.95, 0.32),
+      new THREE.Vector2(1.06, 0.62),
+      new THREE.Vector2(0.96, 0.62),
+      new THREE.Vector2(0.42, 0.12),
+    ];
+    const bowl = new THREE.Mesh(new THREE.LatheGeometry(bowlPts, 20), sharedCreamBowlMat);
+    bowl.position.set(dc.x, db.max.y, dc.z);
+    bowl.castShadow = true;
+    group.add(bowl);
+    const appleMat = new THREE.MeshPhysicalMaterial({ color: 0xb94032, map: b.organic.map, normalMap: b.organic.normalMap, normalScale: new THREE.Vector2(0.35, 0.35), roughness: 0.48, clearcoat: 0.22 });
+    const lemonMat = new THREE.MeshPhysicalMaterial({ color: 0xd9b343, map: b.organic.map, normalMap: b.organic.normalMap, normalScale: new THREE.Vector2(0.4, 0.4), roughness: 0.54 });
+    applyPainterlyShading(appleMat, 'default');
+    applyPainterlyShading(lemonMat, 'default');
+    const a1 = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), appleMat);
+    a1.position.set(dc.x - 0.22, db.max.y + 0.36, dc.z + 0.1);
+    const a2 = new THREE.Mesh(new THREE.SphereGeometry(0.25, 12, 10), lemonMat);
+    a2.position.set(dc.x + 0.24, db.max.y + 0.32, dc.z - 0.12);
+    group.add(a1, a2);
+  }
+
+  // Extra soft drooping foliage fronds tucked around each plant pot rim for fuller organic silhouettes
+  const extraFrondGeo = new THREE.PlaneGeometry(0.9, 1.55, 1, 4);
+  const fPos = extraFrondGeo.attributes.position;
+  for (let i = 0; i < fPos.count; i++) {
+    const py = fPos.getY(i);
+    const t = (py + 0.775) / 1.55; // 0 base -> 1 tip
+    fPos.setX(i, fPos.getX(i) * Math.sin(Math.min(1, t) * Math.PI));
+    fPos.setZ(i, -t * t * 0.65);
+  }
+  extraFrondGeo.computeVertexNormals();
+  for (const pot of potMeshes) {
+    const pb = new THREE.Box3().setFromObject(pot);
+    const pc = pb.getCenter(new THREE.Vector3());
+    const ps = pb.getSize(new THREE.Vector3());
+    const rad = Math.min(ps.x, ps.z) * 0.28;
+    for (let f = 0; f < 5; f++) {
+      const ang = (f / 5) * Math.PI * 2 + 0.4;
+      const frond = new THREE.Mesh(extraFrondGeo, sharedExtraLeafMat);
+      frond.position.set(pc.x + Math.cos(ang) * rad, pb.max.y + 0.35, pc.z + Math.sin(ang) * rad);
+      frond.rotation.y = -ang + Math.PI / 2;
+      frond.rotation.x = 0.75 + (f % 2) * 0.22;
+      frond.scale.setScalar(0.9 + (f % 3) * 0.16);
+      group.add(frond);
+    }
+  }
+  void floorY;
 
   // Add shared Speed Boost Pads, Turbo Mini-Cheeses, and living-room themed obstacles along the curve!
   const boostTex = createBoostPadTexture(false);
@@ -460,19 +858,20 @@ function buildLivingRoomFromGLB(
     map: boostTex,
     emissive: 0xffa014,
     emissiveMap: boostTex,
-    emissiveIntensity: 0.55,
-    roughness: 0.35,
-    metalness: 0.2,
+    emissiveIntensity: 0.48,
+    roughness: 0.38,
+    metalness: 0.16,
   });
   boostMat.userData.outboundTex = boostTex;
   boostMat.userData.returnTex = boostTexReturn;
   const turboCheeseMat = new THREE.MeshStandardMaterial({
     map: textures.cheeseSkin,
     color: 0xffd540,
-    emissive: 0xff9800,
-    emissiveIntensity: 0.22,
-    roughness: 0.42,
+    emissive: 0xd98a00,
+    emissiveIntensity: 0.18,
+    roughness: 0.56,
   });
+  applyPainterlyShading(turboCheeseMat, 'default');
 
   // 1. Speed Boost Pads (ダッシュパネル)
   const boostFractions = [0.10, 0.28, 0.47, 0.67, 0.85];
@@ -490,26 +889,44 @@ function buildLivingRoomFromGLB(
     addTurboCheesePickup(group, obstacles, turboCheeseMat, getCenterX(z) + ox, z, `living_tcheese_${i}`, i * 0.9);
   });
 
-  // 3. Spring Pads (バネクッション)
+  // 3. Sculpted Spring Pads (バネクッション — helical brushed coil + cushioned fabric cap)
   const springFractions = [0.20, 0.56, 0.80];
-  const springCoilMat = new THREE.MeshStandardMaterial({ color: 0xb9c5cf, roughness: 0.25, metalness: 0.88 });
-  const springTopMat = new THREE.MeshStandardMaterial({
-    color: 0x38d18a,
-    emissive: 0x107a49,
-    emissiveIntensity: 0.3,
-    roughness: 0.35,
+  const springCoilMat = new THREE.MeshStandardMaterial({
+    color: 0xaab6c2,
+    map: b.metalBrushed.map,
+    normalMap: b.metalBrushed.normalMap,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughnessMap: b.metalBrushed.roughnessMap,
+    roughness: 0.32,
+    metalness: 0.86,
   });
+  const springTopMat = new THREE.MeshPhysicalMaterial({
+    color: 0x3b9d72,
+    map: b.fabric.map,
+    normalMap: b.fabric.normalMap,
+    normalScale: new THREE.Vector2(0.5, 0.5),
+    roughnessMap: b.fabric.roughnessMap,
+    emissive: 0x0e4f33,
+    emissiveIntensity: 0.2,
+    roughness: 0.84,
+    sheen: 0.48,
+    sheenRoughness: 0.78,
+  });
+  applyPainterlyShading(springCoilMat, 'metal');
+  applyPainterlyShading(springTopMat, 'fabric');
+  const springCoilGeo = createHelixSpringGeometry(0.68, 0.34, 3.2, 0.08);
+  const springTopGeo = createChamferedCylinderGeometry(1.06, 0.22, 0.06, 24);
   springFractions.forEach((f, i) => {
     const z = -courseLength * f;
     const ox = i === 1 ? 1.15 : -1.15;
     const x = getCenterX(z) + ox;
     const padGroup = new THREE.Group();
     padGroup.position.set(x, 0, z);
-    const coil = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.28, 16), springCoilMat);
-    coil.position.y = 0.14;
+    const coil = new THREE.Mesh(springCoilGeo, springCoilMat);
+    coil.position.y = 0.04;
     padGroup.add(coil);
-    const topPlate = new THREE.Mesh(new THREE.CylinderGeometry(1.08, 1.02, 0.2, 20), springTopMat);
-    topPlate.position.y = 0.34;
+    const topPlate = new THREE.Mesh(springTopGeo, springTopMat);
+    topPlate.position.y = 0.35;
     topPlate.castShadow = true;
     padGroup.add(topPlate);
     group.add(padGroup);
@@ -536,18 +953,30 @@ function buildLivingRoomFromGLB(
     });
   });
 
-  // 4. Rolling colorful Toy Balls (おもちゃボール) crossing the runner
-  const ballColors = [0xe0483e, 0x2f7dd1, 0xf2b522, 0x45b36b];
+  // 4. Tactile stitched/painted Toy Balls (おもちゃボール) crossing the runner
+  const ballColors = [0xc24c3e, 0x3b6fa6, 0xd49f35, 0x4b8f5c];
   const ballFractions = [0.14, 0.39, 0.64, 0.87];
+  const ballGeo = new THREE.SphereGeometry(0.76, 22, 16);
+  const ballStripeGeo = new THREE.TorusGeometry(0.755, 0.035, 8, 28);
+  const ballStripeMat = new THREE.MeshStandardMaterial({ color: 0xefe5d4, map: b.fabric.map, roughness: 0.9 });
+  applyPainterlyShading(ballStripeMat, 'fabric');
   ballFractions.forEach((f, i) => {
     const z = -courseLength * f;
     const cx = getCenterX(z);
     const ballMat = new THREE.MeshPhysicalMaterial({
       color: ballColors[i % ballColors.length],
-      roughness: 0.22,
-      clearcoat: 0.75,
+      map: b.paintedWood.map,
+      normalMap: b.paintedWood.normalMap,
+      normalScale: new THREE.Vector2(0.42, 0.42),
+      roughnessMap: b.paintedWood.roughnessMap,
+      roughness: 0.52,
+      clearcoat: 0.16,
+      clearcoatRoughness: 0.36,
     });
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.76, 18, 14), ballMat);
+    applyPainterlyShading(ballMat, 'default');
+    const ball = new THREE.Mesh(ballGeo, ballMat);
+    const seam = new THREE.Mesh(ballStripeGeo, ballStripeMat);
+    ball.add(seam);
     ball.position.set(cx, 0.76, z);
     ball.castShadow = true;
     group.add(ball);
@@ -573,17 +1002,35 @@ function buildLivingRoomFromGLB(
     });
   });
 
-  // 5. Playful Toy Block hurdles (ジャンプできるおもちゃブロック!)
-  const blockColors = [0xdd4b39, 0x3b7fd4, 0xe8a820];
+  // 5. Rounded Hand-Painted Wooden Toy Block hurdles (ジャンプできるおもちゃブロック!)
+  const blockColors = [0xc24f3c, 0x3f6fa3, 0xcc9633];
   const blockFractions = [0.32, 0.59, 0.73];
+  const blockGeo = createBeveledBoxGeometry(1.9, 0.86, 0.9, 0.08, 3);
+  const blockTrimGeo = createBeveledBoxGeometry(1.56, 0.56, 0.94, 0.04, 2);
+  const blockTrimMat = new THREE.MeshStandardMaterial({
+    color: 0xe8d9bf,
+    map: b.wood.map,
+    normalMap: b.wood.normalMap,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughness: 0.76,
+  });
+  applyPainterlyShading(blockTrimMat, 'default');
   blockFractions.forEach((f, i) => {
     const z = -courseLength * f;
     const ox = (i % 2 === 0 ? 1 : -1) * 0.85;
     const x = getCenterX(z) + ox;
-    const block = new THREE.Mesh(
-      new THREE.BoxGeometry(1.9, 0.86, 0.9),
-      new THREE.MeshStandardMaterial({ color: blockColors[i % blockColors.length], roughness: 0.48 }),
-    );
+    const blockMat = new THREE.MeshStandardMaterial({
+      color: blockColors[i % blockColors.length],
+      map: b.paintedWood.map,
+      normalMap: b.paintedWood.normalMap,
+      normalScale: new THREE.Vector2(0.48, 0.48),
+      roughnessMap: b.paintedWood.roughnessMap,
+      roughness: 0.72,
+    });
+    applyPainterlyShading(blockMat, 'default');
+    const block = new THREE.Mesh(blockGeo, blockMat);
+    const inset = new THREE.Mesh(blockTrimGeo, blockTrimMat);
+    block.add(inset);
     block.position.set(x, 0.43, z);
     block.castShadow = true;
     group.add(block);
@@ -609,28 +1056,47 @@ function buildLivingRoomFromGLB(
     });
   });
 
-  // 6. Gentle cross-breeze Fan midway down the living room
+  // 6. Vintage Enamel Cross-Breeze Fan midway down the living room
   const fanZ = -courseLength * 0.45;
   const fanCx = getCenterX(fanZ);
   const fanGroup = new THREE.Group();
   fanGroup.position.set(fanCx - 4.2, 0, fanZ);
-  const fanBody = new THREE.Mesh(
-    new THREE.BoxGeometry(1.4, 3.0, 2.4),
-    new THREE.MeshStandardMaterial({ color: 0xe6eef2, roughness: 0.35 }),
-  );
+  const fanBodyMat = new THREE.MeshPhysicalMaterial({
+    color: 0xdce4e6,
+    map: b.ceramic.map,
+    normalMap: b.ceramic.normalMap,
+    normalScale: new THREE.Vector2(0.32, 0.32),
+    roughness: 0.42,
+    clearcoat: 0.28,
+  });
+  applyPainterlyShading(fanBodyMat, 'default');
+  const fanBody = new THREE.Mesh(createBeveledBoxGeometry(1.4, 3.0, 2.4, 0.2, 3), fanBodyMat);
   fanBody.position.y = 1.5;
+  fanBody.castShadow = true;
   fanGroup.add(fanBody);
+  const fanRim = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.08, 10, 28), sharedBrassMat);
+  fanRim.rotation.y = Math.PI / 2;
+  fanRim.position.set(0.76, 1.55, 0);
+  fanGroup.add(fanRim);
   const rotor = new THREE.Group();
   rotor.position.set(0.85, 1.55, 0);
-  const bladeMat = new THREE.MeshStandardMaterial({ color: 0x3b8ab5, roughness: 0.28, metalness: 0.3 });
-  for (let b = 0; b < 4; b++) {
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.0, 0.28), bladeMat);
-    blade.rotation.x = (b * Math.PI) / 2;
+  const bladeMat = new THREE.MeshStandardMaterial({
+    color: 0x3b7699,
+    map: b.metalBrushed.map,
+    normalMap: b.metalBrushed.normalMap,
+    normalScale: new THREE.Vector2(0.4, 0.4),
+    roughness: 0.34,
+    metalness: 0.65,
+  });
+  applyPainterlyShading(bladeMat, 'metal');
+  for (let bIdx = 0; bIdx < 4; bIdx++) {
+    const blade = new THREE.Mesh(createBeveledBoxGeometry(0.08, 1.0, 0.28, 0.03, 2), bladeMat);
+    blade.rotation.x = (bIdx * Math.PI) / 2;
     rotor.add(blade);
   }
   fanGroup.add(rotor);
   const streaks: THREE.Object3D[] = [];
-  const windMat = new THREE.MeshBasicMaterial({ color: 0xe6f8ff, transparent: true, opacity: 0.45 });
+  const windMat = new THREE.MeshBasicMaterial({ color: 0xe6f4ff, transparent: true, opacity: 0.34 });
   for (let w = 0; w < 3; w++) {
     const streak = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.07, 0.09), windMat);
     streak.position.set(2.0 + w * 1.8, 0.9 + w * 0.4, (w - 1) * 0.6);
@@ -666,16 +1132,22 @@ function buildLivingRoomFromGLB(
   const cheeseGroup = new THREE.Group();
   cheeseGroup.name = 'living_grand_cheese_group';
   cheeseGroup.position.set(endCenterX, 1.65, -courseLength);
-  const gWedge = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.9, 1.9, 1.25, 16, 1, false, 0, Math.PI * 1.48),
-    new THREE.MeshStandardMaterial({
-      map: textures.cheeseSkin,
-      color: 0xffd23f,
-      emissive: 0xd98a00,
-      emissiveIntensity: 0.25,
-      roughness: 0.4,
-    }),
-  );
+  const cheeseMat = new THREE.MeshStandardMaterial({
+    map: b.cheese.map,
+    normalMap: b.cheese.normalMap,
+    normalScale: new THREE.Vector2(0.75, 0.75),
+    roughnessMap: b.cheese.roughnessMap,
+    aoMap: b.cheese.aoMap,
+    aoMapIntensity: 0.45,
+    color: 0xffd23f,
+    emissive: 0xc97e00,
+    emissiveIntensity: 0.16,
+    roughness: 0.56,
+  });
+  applyPainterlyShading(cheeseMat, 'default');
+  const gWedgeGeo = new THREE.CylinderGeometry(1.9, 1.9, 1.25, 28, 1, false, 0, Math.PI * 1.48);
+  ensureBoxProjectedUVs(gWedgeGeo, 2.4, true);
+  const gWedge = new THREE.Mesh(gWedgeGeo, cheeseMat);
   gWedge.castShadow = true;
   cheeseGroup.add(gWedge);
   group.add(cheeseGroup);
@@ -862,27 +1334,50 @@ function buildDetailedKitchenFromGLB(
     addTurboCheesePickup(group, obstacles, turboCheeseMat, getCenterX(z) + ox, z, `k2_tcheese_${i}`, i * 0.9);
   });
 
-  // 3. Spring Pads
+  // 3. Spring Pads (real helical coil + chamfered top plate with hand-painted PBR finish)
   const springFractions = [0.19, 0.55, 0.79];
-  const springCoilMat = new THREE.MeshStandardMaterial({ color: 0xb9c5cf, roughness: 0.25, metalness: 0.88 });
-  const springTopMat = new THREE.MeshStandardMaterial({
-    color: 0x38d18a,
-    emissive: 0x107a49,
-    emissiveIntensity: 0.3,
-    roughness: 0.35,
+  const pbrK2 = textures.pbr.bundles;
+  const springCoilMat = new THREE.MeshStandardMaterial({
+    color: 0xbec8d0,
+    map: pbrK2.metalBrushed.map,
+    normalMap: pbrK2.metalBrushed.normalMap,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughnessMap: pbrK2.metalBrushed.roughnessMap,
+    aoMap: pbrK2.metalBrushed.aoMap,
+    aoMapIntensity: 0.36,
+    roughness: 0.32,
+    metalness: 0.84,
+    envMapIntensity: 1.28,
   });
+  const springTopMat = new THREE.MeshStandardMaterial({
+    color: 0x3ec280,
+    map: pbrK2.paintedWood.map,
+    normalMap: pbrK2.paintedWood.normalMap,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    roughnessMap: pbrK2.paintedWood.roughnessMap,
+    aoMap: pbrK2.paintedWood.aoMap,
+    aoMapIntensity: 0.38,
+    emissive: 0x10683c,
+    emissiveIntensity: 0.16,
+    roughness: 0.58,
+  });
+  applyPainterlyShading(springCoilMat, 'metal');
+  applyPainterlyShading(springTopMat, 'default');
+  const k2HelixGeo = createHelixSpringGeometry(0.76, 0.34, 3.0, 0.09);
+  const k2PlateGeo = createChamferedCylinderGeometry(1.06, 0.2, 0.055, 24);
   springFractions.forEach((f, i) => {
     const z = -courseLength * f;
     const ox = i === 1 ? 1.1 : -1.1;
     const x = getCenterX(z) + ox;
     const padGroup = new THREE.Group();
     padGroup.position.set(x, 0, z);
-    const coil = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.28, 16), springCoilMat);
-    coil.position.y = 0.14;
+    const coil = new THREE.Mesh(k2HelixGeo, springCoilMat);
+    coil.position.y = 0.04;
     padGroup.add(coil);
-    const topPlate = new THREE.Mesh(new THREE.CylinderGeometry(1.08, 1.02, 0.2, 20), springTopMat);
-    topPlate.position.y = 0.34;
+    const topPlate = new THREE.Mesh(k2PlateGeo, springTopMat);
+    topPlate.position.y = 0.36;
     topPlate.castShadow = true;
+    topPlate.receiveShadow = true;
     padGroup.add(topPlate);
     group.add(padGroup);
 
@@ -908,25 +1403,48 @@ function buildDetailedKitchenFromGLB(
     });
   });
 
-  // 4. Rolling Giant Tomatoes crossing the cork track
+  // 4. Rolling Giant Heirloom Tomatoes crossing the cork track
   const tomatoMat = new THREE.MeshPhysicalMaterial({
-    color: 0xd93829,
-    roughness: 0.2,
-    clearcoat: 0.8,
+    color: 0xd43726,
+    map: pbrK2.organic.map,
+    normalMap: pbrK2.organic.normalMap,
+    normalScale: new THREE.Vector2(0.46, 0.46),
+    roughnessMap: pbrK2.organic.roughnessMap,
+    aoMap: pbrK2.organic.aoMap,
+    aoMapIntensity: 0.36,
+    roughness: 0.44,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.28,
+    sheen: 0.26,
+    sheenRoughness: 0.65,
+    sheenColor: new THREE.Color(0xff9872),
+    envMapIntensity: 0.72,
   });
-  const stemMat = new THREE.MeshStandardMaterial({ color: 0x2f7d32, roughness: 0.7 });
+  const stemMat = new THREE.MeshStandardMaterial({
+    color: 0x3b7630,
+    map: pbrK2.foliage.map,
+    normalMap: pbrK2.foliage.normalMap,
+    normalScale: new THREE.Vector2(0.58, 0.58),
+    roughnessMap: pbrK2.foliage.roughnessMap,
+    aoMap: pbrK2.foliage.aoMap,
+    aoMapIntensity: 0.42,
+    roughness: 0.78,
+  });
+  applyPainterlyShading(tomatoMat, 'default');
+  applyPainterlyShading(stemMat, 'foliage');
+  const k2TomatoGeo = createOrganicTomatoGeometry(0.74, 24, 16);
   const tomatoFractions = [0.14, 0.39, 0.63, 0.87];
   tomatoFractions.forEach((f, i) => {
     const z = -courseLength * f;
     const cx = getCenterX(z);
     const tGroup = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.76, 18, 14), tomatoMat);
-    body.scale.set(1, 0.88, 1);
+    const body = new THREE.Mesh(k2TomatoGeo, tomatoMat);
     body.castShadow = true;
+    body.receiveShadow = true;
     tGroup.add(body);
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 0.28, 6), stemMat);
-    stem.position.y = 0.72;
-    tGroup.add(stem);
+    const calyx = createSculptedCalyxGroup(0.62, stemMat);
+    calyx.position.y = 0.56;
+    tGroup.add(calyx);
     tGroup.position.set(cx, 0.68, z);
     group.add(tGroup);
 
@@ -951,20 +1469,28 @@ function buildDetailedKitchenFromGLB(
     });
   });
 
-  // 5. Jumpable Cutting-Board / Butter Hurdles
+  // 5. Jumpable Beveled Cutting-Board Hurdles
   const hurdleMat = new THREE.MeshStandardMaterial({
     map: textures.cuttingBoard,
-    color: 0xe6be8a,
-    roughness: 0.52,
+    normalMap: pbrK2.wood.normalMap,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughnessMap: pbrK2.wood.roughnessMap,
+    aoMap: pbrK2.wood.aoMap,
+    aoMapIntensity: 0.42,
+    color: 0xe8be86,
+    roughness: 0.68,
   });
+  applyPainterlyShading(hurdleMat, 'default');
+  const k2HurdleGeo = createBeveledBoxGeometry(1.9, 0.84, 0.78, 0.08, 3);
   const hurdleFractions = [0.32, 0.58, 0.73];
   hurdleFractions.forEach((f, i) => {
     const z = -courseLength * f;
     const ox = (i % 2 === 0 ? 1 : -1) * 0.85;
     const x = getCenterX(z) + ox;
-    const hurdle = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.84, 0.78), hurdleMat);
+    const hurdle = new THREE.Mesh(k2HurdleGeo, hurdleMat);
     hurdle.position.set(x, 0.42, z);
     hurdle.castShadow = true;
+    hurdle.receiveShadow = true;
     group.add(hurdle);
 
     obstacles.push({
@@ -993,20 +1519,43 @@ function buildDetailedKitchenFromGLB(
   const fanCx = getCenterX(fanZ);
   const fanGroup = new THREE.Group();
   fanGroup.position.set(fanCx - 4.2, 0, fanZ);
-  const fanBody = new THREE.Mesh(
-    new THREE.BoxGeometry(1.4, 3.0, 2.4),
-    new THREE.MeshStandardMaterial({ color: 0xe6eef2, roughness: 0.35 }),
-  );
+  const fanBodyMat = new THREE.MeshStandardMaterial({
+    color: 0xe5dfd1,
+    map: pbrK2.paintedWood.map,
+    normalMap: pbrK2.paintedWood.normalMap,
+    normalScale: new THREE.Vector2(0.4, 0.4),
+    roughnessMap: pbrK2.paintedWood.roughnessMap,
+    aoMap: pbrK2.paintedWood.aoMap,
+    aoMapIntensity: 0.36,
+    roughness: 0.72,
+  });
+  applyPainterlyShading(fanBodyMat, 'default');
+  const fanBody = new THREE.Mesh(createBeveledBoxGeometry(1.4, 3.0, 2.4, 0.18, 3), fanBodyMat);
   fanBody.position.y = 1.5;
+  fanBody.castShadow = true;
+  fanBody.receiveShadow = true;
   fanGroup.add(fanBody);
   const rotor = new THREE.Group();
   rotor.position.set(0.85, 1.55, 0);
-  const bladeMat = new THREE.MeshStandardMaterial({ color: 0x2f7c78, roughness: 0.28, metalness: 0.3 });
+  const bladeMat = new THREE.MeshStandardMaterial({
+    color: 0x327c74,
+    map: pbrK2.metalAged.map,
+    normalMap: pbrK2.metalAged.normalMap,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughnessMap: pbrK2.metalAged.roughnessMap,
+    roughness: 0.42,
+    metalness: 0.42,
+  });
+  applyPainterlyShading(bladeMat, 'metal');
+  const bladeGeo = createBeveledBoxGeometry(0.08, 1.0, 0.28, 0.03, 2);
   for (let b = 0; b < 4; b++) {
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.0, 0.28), bladeMat);
+    const blade = new THREE.Mesh(bladeGeo, bladeMat);
     blade.rotation.x = (b * Math.PI) / 2;
     rotor.add(blade);
   }
+  const hub = new THREE.Mesh(createChamferedCylinderGeometry(0.2, 0.18, 0.04, 16), springCoilMat);
+  hub.rotation.z = Math.PI / 2;
+  rotor.add(hub);
   fanGroup.add(rotor);
   const streaks: THREE.Object3D[] = [];
   const windMat = new THREE.MeshBasicMaterial({ color: 0xe6f8ff, transparent: true, opacity: 0.45 });
@@ -1045,17 +1594,26 @@ function buildDetailedKitchenFromGLB(
   const cheeseGroup = new THREE.Group();
   cheeseGroup.name = 'k2_grand_cheese_group';
   cheeseGroup.position.set(endCenterX, 1.65, -courseLength);
-  const gWedge = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.9, 1.9, 1.25, 16, 1, false, 0, Math.PI * 1.48),
-    new THREE.MeshStandardMaterial({
-      map: textures.cheeseSkin,
-      color: 0xffd23f,
-      emissive: 0xd98a00,
-      emissiveIntensity: 0.25,
-      roughness: 0.4,
-    }),
-  );
+  const k2CheeseMat = new THREE.MeshPhysicalMaterial({
+    map: textures.cheeseSkin,
+    normalMap: pbrK2.cheese.normalMap,
+    normalScale: new THREE.Vector2(0.8, 0.8),
+    roughnessMap: pbrK2.cheese.roughnessMap,
+    aoMap: pbrK2.cheese.aoMap,
+    aoMapIntensity: 0.48,
+    color: 0xffcf38,
+    emissive: 0x452400,
+    emissiveIntensity: 0.1,
+    roughness: 0.62,
+    sheen: 0.38,
+    sheenRoughness: 0.68,
+    sheenColor: new THREE.Color(0xffe17a),
+  });
+  applyPainterlyShading(k2CheeseMat, 'default');
+  const gWedge = new THREE.Mesh(createCheeseWedgeGeometry(0.55, 5), k2CheeseMat);
+  gWedge.scale.setScalar(2.6);
   gWedge.castShadow = true;
+  gWedge.receiveShadow = true;
   cheeseGroup.add(gWedge);
   group.add(cheeseGroup);
 
@@ -1260,17 +1818,35 @@ function buildFromGLB(
     courseLength: Number(courseLength.toFixed(2)),
   });
 
-  // Upgrade flat untextured GLB materials with seamless PBR normal/roughness/AO/clearcoat maps
+  // Upgrade flat untextured GLB materials into warm hand-painted PBR surfaces
   enhanceGLBMaterials(model, textures.pbr);
 
-  // Ensure crisp shadows on course meshes
+  // Give main race floor crisp world-space square tiles & un-stretched grain on large walls/platforms
   model.traverse((obj) => {
-    if ((obj as THREE.Mesh).isMesh) {
-      obj.receiveShadow = true;
-      const nm = norm(obj.name || '');
-      if (!nm.includes('surface') && !nm.includes('platform') && !nm.includes('wall') && !nm.includes('floor') && !nm.includes('tile')) {
-        obj.castShadow = true;
+    if (!(obj as THREE.Mesh).isMesh) return;
+    const mesh = obj as THREE.Mesh;
+    mesh.receiveShadow = true;
+    const nm = norm(mesh.name || '');
+    if (nm.includes('continuous ivory race surface') && mesh.geometry) {
+      ensureBoxProjectedUVs(mesh.geometry, 3.4, true);
+      if (mesh.material instanceof THREE.MeshStandardMaterial) {
+        mesh.material = buildUpgradedMaterial(mesh.material, textures.pbr, {
+          family: 'tile',
+          painterly: 'tile',
+          roughness: 0.44,
+          metalness: 0.0,
+          normalScale: 0.52,
+          aoIntensity: 0.46,
+          envMapIntensity: 0.72,
+          clearcoat: 0.2,
+          clearcoatRoughness: 0.3,
+        });
       }
+    } else if ((nm.includes('far kitchen wall') || nm.includes('cat den raised platform')) && mesh.geometry) {
+      ensureBoxProjectedUVs(mesh.geometry, 4.2, true);
+    }
+    if (!nm.includes('surface') && !nm.includes('platform') && !nm.includes('wall') && !nm.includes('floor') && !nm.includes('tile')) {
+      mesh.castShadow = true;
     }
   });
 
@@ -1696,7 +2272,7 @@ function buildProceduralKitchen(
   group.add(backWall);
 
   // Giant background kitchen silhouette props (toasters, jars, milk cartons, mugs, shelves)
-  buildKitchenScenery(group, L);
+  buildKitchenScenery(group, L, textures);
 
   // Shared obstacle materials with distinct physical PBR surface responses
   const steelMat = new THREE.MeshPhysicalMaterial({
@@ -16033,78 +16609,193 @@ function buildProceduralFireworks(
   };
 }
 
-function buildKitchenScenery(group: THREE.Group, length: number): void {
+function buildKitchenScenery(group: THREE.Group, length: number, textures: ProceduralTextureSet): void {
+  const b = textures.pbr.bundles;
   const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0xe6f2f5,
-    roughness: 0.1,
-    metalness: 0.05,
+    color: 0xe6f0ee,
+    normalMap: b.glass.normalMap,
+    normalScale: new THREE.Vector2(0.18, 0.18),
+    roughness: 0.14,
+    metalness: 0.04,
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.36,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 1.2,
   });
   const toasterMat = new THREE.MeshStandardMaterial({
-    color: 0xd0d6dc,
-    roughness: 0.2,
-    metalness: 0.92,
+    color: 0xc9cfd4,
+    map: b.metalBrushed.map,
+    normalMap: b.metalBrushed.normalMap,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughnessMap: b.metalBrushed.roughnessMap,
+    aoMap: b.metalBrushed.aoMap,
+    aoMapIntensity: 0.35,
+    roughness: 0.32,
+    metalness: 0.84,
+    envMapIntensity: 1.25,
   });
-  const spiceColors = [0xd6543a, 0xe8a832, 0x5c8c4a, 0x8f5b3a];
-  const cabinetMat = new THREE.MeshStandardMaterial({
-    color: 0xece3d3,
-    roughness: 0.65,
+  const brassMat = new THREE.MeshStandardMaterial({
+    color: 0xc6933c,
+    map: b.metalAged.map,
+    normalMap: b.metalAged.normalMap,
+    normalScale: new THREE.Vector2(0.5, 0.5),
+    roughnessMap: b.metalAged.roughnessMap,
+    roughness: 0.36,
+    metalness: 0.78,
   });
+  const woodShelfMat = new THREE.MeshStandardMaterial({
+    color: 0xb88450,
+    map: b.wood.map,
+    normalMap: b.wood.normalMap,
+    normalScale: new THREE.Vector2(0.7, 0.7),
+    roughnessMap: b.wood.roughnessMap,
+    aoMap: b.wood.aoMap,
+    aoMapIntensity: 0.48,
+    roughness: 0.7,
+  });
+  const corkLidMat = new THREE.MeshStandardMaterial({
+    color: 0xa67442,
+    map: b.cork.map,
+    normalMap: b.cork.normalMap,
+    normalScale: new THREE.Vector2(0.9, 0.9),
+    roughnessMap: b.cork.roughnessMap,
+    aoMap: b.cork.aoMap,
+    aoMapIntensity: 0.56,
+    roughness: 0.9,
+  });
+  const labelMat = new THREE.MeshStandardMaterial({
+    color: 0xf2e4c4,
+    map: b.paper.map,
+    normalMap: b.paper.normalMap,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    roughness: 0.9,
+  });
+  const potMat = new THREE.MeshPhysicalMaterial({
+    color: 0x355c74,
+    map: b.ceramic.map,
+    normalMap: b.ceramic.normalMap,
+    normalScale: new THREE.Vector2(0.36, 0.36),
+    roughnessMap: b.ceramic.roughnessMap,
+    aoMap: b.ceramic.aoMap,
+    aoMapIntensity: 0.36,
+    roughness: 0.38,
+    clearcoat: 0.42,
+    clearcoatRoughness: 0.22,
+  });
+  const slotMat = new THREE.MeshStandardMaterial({ color: 0x1e1612, roughness: 0.92 });
+  applyPainterlyShading(toasterMat, 'metal');
+  applyPainterlyShading(brassMat, 'metal');
+  applyPainterlyShading(woodShelfMat, 'default');
+  applyPainterlyShading(corkLidMat, 'default');
+  applyPainterlyShading(labelMat, 'default');
+  applyPainterlyShading(potMat, 'default');
 
-  // Periodic towering kitchen appliances & spice jars lining the counter flanks
+  const spiceColors = [0xc94e32, 0xd99628, 0x4f7f3e, 0x825030];
+  const jarBodyGeo = createChamferedCylinderGeometry(2.6, 7.6, 0.35, 24);
+  const jarContentGeo = createChamferedCylinderGeometry(2.22, 5.1, 0.16, 20);
+  const jarLidGeo = createChamferedCylinderGeometry(2.66, 1.15, 0.18, 24);
+  const jarLabelGeo = new THREE.CylinderGeometry(2.64, 2.64, 2.5, 24, 1, true, -0.9, 1.8);
+  const toasterBodyGeo = createBeveledBoxGeometry(7.2, 6.2, 10.2, 0.72, 3);
+  const shelfGeo = createBeveledBoxGeometry(6, 0.8, 28, 0.14, 2);
+  const bracketGeo = createBeveledBoxGeometry(4.4, 2.4, 0.55, 0.08, 2);
+  const potGeo = new THREE.CylinderGeometry(4.4, 3.4, 5.2, 24);
+  const potRimGeo = new THREE.TorusGeometry(4.35, 0.28, 12, 28);
+  potRimGeo.rotateX(Math.PI / 2);
+
+  // Periodic sculpted kitchen appliances, spice jars, bracketed shelves & ceramic pots
   for (let z = -30; z > -length; z -= 68) {
     const idx = Math.abs(Math.floor(z / 68));
-    // Giant chrome toaster or spice jar on right backdrop
     if (idx % 2 === 0) {
       const jar = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 7.6, 16), glassMat);
+      const body = new THREE.Mesh(jarBodyGeo, glassMat);
       body.position.y = 3.8;
-      const contents = new THREE.Mesh(
-        new THREE.CylinderGeometry(2.25, 2.25, 5.1, 14),
-        new THREE.MeshStandardMaterial({ color: spiceColors[idx % spiceColors.length], roughness: 0.85 }),
-      );
+      const spiceMat = new THREE.MeshStandardMaterial({
+        color: spiceColors[idx % spiceColors.length],
+        map: b.stone.map,
+        normalMap: b.stone.normalMap,
+        normalScale: new THREE.Vector2(0.65, 0.65),
+        roughness: 0.9,
+      });
+      applyPainterlyShading(spiceMat, 'default');
+      const contents = new THREE.Mesh(jarContentGeo, spiceMat);
       contents.position.y = 2.6;
-      const lid = new THREE.Mesh(
-        new THREE.CylinderGeometry(2.7, 2.7, 1.1, 16),
-        new THREE.MeshStandardMaterial({ color: 0xb88644, roughness: 0.45 }),
-      );
+      const lid = new THREE.Mesh(jarLidGeo, corkLidMat);
       lid.position.y = 8.0;
-      jar.add(body, contents, lid);
+      const neckRing = new THREE.Mesh(new THREE.TorusGeometry(2.62, 0.14, 10, 24), brassMat);
+      neckRing.rotation.x = Math.PI / 2;
+      neckRing.position.y = 7.35;
+      const label = new THREE.Mesh(jarLabelGeo, labelMat);
+      label.position.y = 4.2;
+      label.rotation.y = -Math.PI * 0.5;
+      jar.add(body, contents, lid, neckRing, label);
       jar.position.set(12.2, 0, z);
       group.add(jar);
     } else {
       const toaster = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.BoxGeometry(7.2, 6.2, 10.2), toasterMat);
+      const body = new THREE.Mesh(toasterBodyGeo, toasterMat);
       body.position.y = 3.1;
-      toaster.add(body);
-      const slot = new THREE.Mesh(
-        new THREE.BoxGeometry(1.1, 0.4, 7.8),
-        new THREE.MeshBasicMaterial({ color: 0x1e1815 }),
-      );
-      slot.position.set(-1.3, 6.22, 0);
+      const trimBase = new THREE.Mesh(createBeveledBoxGeometry(7.5, 0.5, 10.5, 0.16, 2), brassMat);
+      trimBase.position.y = 0.28;
+      const slot = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.28, 7.6), slotMat);
+      slot.position.set(-1.3, 6.18, 0);
       const slot2 = slot.clone();
       slot2.position.x = 1.3;
-      toaster.add(slot, slot2);
+      const leverStem = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.22, 0.5), brassMat);
+      leverStem.position.set(-3.8, 3.6, 0);
+      const leverKnob = new THREE.Mesh(createBeveledBoxGeometry(0.65, 0.5, 1.3, 0.18, 2), corkLidMat);
+      leverKnob.position.set(-4.15, 3.6, 0);
+      toaster.add(body, trimBase, slot, slot2, leverStem, leverKnob);
       toaster.position.set(13.8, 0, z);
       group.add(toaster);
     }
 
-    // Distant floating warm wood wall shelves
+    // Distant floating warm wood wall shelves with sculpted brackets & lived-in kitchen props
     if (idx % 3 === 0) {
-      const shelf = new THREE.Mesh(new THREE.BoxGeometry(6, 0.8, 28), cabinetMat);
-      shelf.position.set(18.5, 16.5, z);
-      group.add(shelf);
+      const shelfGroup = new THREE.Group();
+      const sMat = woodShelfMat.clone();
+      sMat.color.lerp(new THREE.Color(idx % 6 === 0 ? 0x8f643e : 0xb3895e), 0.35);
+      const shelf = new THREE.Mesh(shelfGeo, sMat);
+      shelfGroup.add(shelf);
+      for (const bz of [-9.5, 9.5]) {
+        const bracket = new THREE.Mesh(bracketGeo, brassMat);
+        bracket.position.set(0.6, -1.45, bz);
+        shelfGroup.add(bracket);
+      }
+      // Small lived-in spice canister, ceramic mug & stacked cookbooks resting on top of shelf
+      const miniJar = new THREE.Mesh(createChamferedCylinderGeometry(1.2, 3.1, 0.16, 16), glassMat);
+      miniJar.position.set(-0.2, 1.95, -7.2);
+      const miniLid = new THREE.Mesh(createChamferedCylinderGeometry(1.25, 0.45, 0.08, 16), corkLidMat);
+      miniLid.position.set(-0.2, 3.65, -7.2);
+      const shelfBookA = new THREE.Mesh(
+        createBeveledBoxGeometry(3.2, 1.0, 2.2, 0.12, 2),
+        new THREE.MeshStandardMaterial({ color: 0x3b5c49, map: b.paper.map, roughness: 0.88 }),
+      );
+      shelfBookA.position.set(0.0, 0.9, 6.2);
+      const shelfBookB = new THREE.Mesh(
+        createBeveledBoxGeometry(2.8, 0.85, 1.95, 0.1, 2),
+        new THREE.MeshStandardMaterial({ color: 0x8c4435, map: b.paper.map, roughness: 0.88 }),
+      );
+      shelfBookB.position.set(0.0, 1.82, 6.1);
+      shelfBookB.rotation.y = 0.14;
+      const mug = new THREE.Mesh(createChamferedCylinderGeometry(1.05, 1.9, 0.14, 16), potMat);
+      mug.position.set(0.2, 1.35, -0.5);
+      shelfGroup.add(miniJar, miniLid, shelfBookA, shelfBookB, mug);
+      shelfGroup.position.set(18.5, 16.5, z);
+      group.add(shelfGroup);
     }
 
-    // Giant stool/chair silhouette across the sunlit void on the left
+    // Hand-glazed ceramic pot with rim & base saucer across the sunlit void
     if (idx % 3 === 1) {
-      const pot = new THREE.Mesh(
-        new THREE.CylinderGeometry(4.4, 3.6, 5.2, 20),
-        new THREE.MeshStandardMaterial({ color: 0x2f5f7d, roughness: 0.25, metalness: 0.4 }),
-      );
-      pot.position.set(-14.5, -2.2, z - 12);
-      group.add(pot);
+      const potGroup = new THREE.Group();
+      const pot = new THREE.Mesh(potGeo, potMat);
+      const rim = new THREE.Mesh(potRimGeo, potMat);
+      rim.position.y = 2.55;
+      const saucer = new THREE.Mesh(createChamferedCylinderGeometry(3.9, 0.55, 0.15, 24), corkLidMat);
+      saucer.position.y = -2.6;
+      potGroup.add(pot, rim, saucer);
+      potGroup.position.set(-14.5, -2.2, z - 12);
+      group.add(potGroup);
     }
   }
 }

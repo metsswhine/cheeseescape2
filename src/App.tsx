@@ -351,7 +351,7 @@ export default function App() {
                 className="pointer-events-auto home-cta-secondary flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-[#ffd854]/42 backdrop-blur-md px-3 py-2.5 text-[13px] sm:text-sm font-bold tracking-[0.02em] text-[#fff6e6] hover:border-[#ffd854]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd854] whitespace-nowrap"
               >
                 <Shirt className="w-4 h-4 shrink-0 text-[#ffd854]" />
-                <span>着替える</span>
+                <span>ドレスルーム</span>
               </button>
             </div>
 

@@ -10,7 +10,7 @@ import {
 } from './costumeBuilder';
 import { EMPTY_EQUIPPED, type EquippedCostume } from './costumes';
 import { createCurvedWhiskerGeometry, createTaperedTubeGeometry } from './geometryCraft';
-import { enhanceGLBMaterials, type PBRLibrary } from './pbrLibrary';
+import { applyPainterlyShading, enhanceGLBMaterials, type PBRLibrary } from './pbrLibrary';
 import type { CheeseAttachConfig, MouseProfile } from './types';
 
 export type MouseAnimState = 'idle' | 'run' | 'jump' | 'carry' | 'celebrate';
@@ -70,6 +70,8 @@ export class MouseCharacter {
   private rightArmBone: THREE.Bone | null = null;
   private carryArmLQuat: THREE.Quaternion | null = null;
   private carryArmRQuat: THREE.Quaternion | null = null;
+  // Cute curled replacement tail pivot (replaces creepy long tubular GLB tail)
+  private glbTailPivot: THREE.Group | null = null;
 
   // Dynamic runner state
   public laneIndex = 1;
@@ -177,14 +179,36 @@ export class MouseCharacter {
     const furKeywords = ['fur', 'ear shadow', 'coat', 'body', 'hair'];
     const preserveKeywords = ['eye', 'tooth', 'teeth', 'mouth', 'nose', 'pad', 'warm pink', 'sparkle'];
 
+    // Differentiate fur softness & coat depth by body region (back, head/limbs, ears, cheeks/muzzle/belly)
+    // cached per bucket to keep draw calls & shader compilations minimal!
+    const regionMatCache = new Map<string, THREE.Material>();
+    const getFurRegionBucket = (meshLower: string, matLower: string): 'body' | 'headLimb' | 'ear' | 'softCream' | null => {
+      const isFurMat = furKeywords.some((k) => matLower.includes(k));
+      const shouldPreserve = preserveKeywords.some((k) => matLower.includes(k));
+      if (!isFurMat || shouldPreserve) return null;
+      if (meshLower.includes('ear') && !meshLower.includes('inner') && !meshLower.includes('shadow')) return 'ear';
+      if (meshLower.includes('cheek') || meshLower.includes('muzzle') || meshLower.includes('chest') || matLower.includes('cream gray')) {
+        return 'softCream';
+      }
+      if (meshLower.includes('plump body') || meshLower.includes('body')) return 'body';
+      if (meshLower.includes('head') || meshLower.includes('arm') || meshLower.includes('leg')) return 'headLimb';
+      return null;
+    };
+
     let headBone: THREE.Object3D | null = null;
     let bodyBone: THREE.Object3D | null = null;
     let leftLegBone: THREE.Object3D | null = null;
     let rightLegBone: THREE.Object3D | null = null;
+    let furBaseMat: THREE.Material | null = null;
     cloned.traverse((obj) => {
       const lowerName = (obj.name || '').toLowerCase();
       if (lowerName.includes('fur tuft') || lowerName.includes('fur_tuft') || lowerName.includes('furtuft')) {
         // Hide all 105 bumpy Soft Fur Tuft spheres on the mouse surface
+        obj.visible = false;
+        return;
+      }
+      if ((obj as THREE.Mesh).isMesh && (lowerName.includes('long curled tail') || lowerName.includes('long_curled_tail') || lowerName === 'tail')) {
+        // Hide the long tubular GLB tail so we can mount a cute compact curled tail instead
         obj.visible = false;
         return;
       }
@@ -206,33 +230,104 @@ export class MouseCharacter {
         if (mesh.name.includes('Eye Sparkle') || mesh.name.includes('Eye_Sparkle')) {
           this.eyeSparkleMeshes.push(mesh);
         }
-        if (!this.profile.isPlayer && mesh.material) {
-          const cloneMat = (m: THREE.Material) => {
-            const c = this.pbr ? m : m.clone();
-            const matName = (c.name || '').toLowerCase();
+        if (mesh.material) {
+          const adaptMat = (m: THREE.Material): THREE.Material => {
+            const matName = (m.name || '').toLowerCase();
+            const bucket = this.pbr ? getFurRegionBucket(lowerName, matName) : null;
+            const cacheKey = `${m.uuid}:${bucket ?? 'base'}:${this.profile.isPlayer ? 'p' : 'ai'}`;
+            const hit = regionMatCache.get(cacheKey);
+            if (hit) return hit;
+
+            const c = this.pbr && bucket ? m.clone() : !this.profile.isPlayer && !this.pbr ? m.clone() : m;
             const shouldPreserve = preserveKeywords.some((k) => matName.includes(k));
             const isFur = furKeywords.some((k) => matName.includes(k));
-            if (!shouldPreserve && (isFur || matName === '') && 'color' in c && c.color instanceof THREE.Color) {
+
+            if (!this.profile.isPlayer && !shouldPreserve && (isFur || matName === '') && 'color' in c && c.color instanceof THREE.Color) {
               c.color.copy(tintColor);
               if (matName.includes('cream gray')) {
-                c.color.lerp(new THREE.Color(0xfff6ea), 0.35);
+                c.color.lerp(new THREE.Color(0xfff1d6), 0.38);
               } else if (matName.includes('ear shadow')) {
                 c.color.multiplyScalar(0.72);
               }
             }
-            if (c instanceof THREE.MeshPhysicalMaterial && isFur && !shouldPreserve) {
-              c.sheenColor.copy(c.color).lerp(new THREE.Color(0xffffff), 0.45);
+
+            if (this.pbr && bucket && c instanceof THREE.MeshStandardMaterial) {
+              const softBundle = this.pbr.bundles.furSoft;
+              const bodyBundle = this.pbr.bundles.fur;
+              if (bucket === 'ear') {
+                c.map = softBundle.map;
+                c.normalMap = softBundle.normalMap;
+                c.roughnessMap = softBundle.roughnessMap;
+                c.aoMap = softBundle.aoMap;
+                c.aoMapIntensity = 0.09;
+                c.normalScale.set(0.075, 0.075);
+                c.roughness = 0.96;
+                if (c instanceof THREE.MeshPhysicalMaterial) {
+                  c.sheen = 0.72;
+                  c.sheenRoughness = 0.8;
+                }
+              } else if (bucket === 'softCream') {
+                c.map = softBundle.map;
+                c.normalMap = softBundle.normalMap;
+                c.roughnessMap = softBundle.roughnessMap;
+                c.aoMap = softBundle.aoMap;
+                c.aoMapIntensity = 0.11;
+                c.normalScale.set(0.1, 0.1);
+                c.roughness = 0.96;
+                if (c instanceof THREE.MeshPhysicalMaterial) {
+                  c.sheen = 0.78;
+                  c.sheenRoughness = 0.76;
+                }
+              } else if (bucket === 'body') {
+                c.map = bodyBundle.map;
+                c.normalMap = bodyBundle.normalMap;
+                c.roughnessMap = bodyBundle.roughnessMap;
+                c.aoMap = bodyBundle.aoMap;
+                c.aoMapIntensity = 0.17;
+                c.normalScale.set(0.165, 0.165);
+                c.roughness = 0.95;
+                if (c instanceof THREE.MeshPhysicalMaterial) {
+                  c.sheen = 0.68;
+                  c.sheenRoughness = 0.74;
+                }
+              } else {
+                // head & limbs: smooth medium velvet down
+                c.map = bodyBundle.map;
+                c.normalMap = bodyBundle.normalMap;
+                c.roughnessMap = bodyBundle.roughnessMap;
+                c.aoMap = bodyBundle.aoMap;
+                c.aoMapIntensity = 0.13;
+                c.normalScale.set(0.125, 0.125);
+                c.roughness = 0.95;
+                if (c instanceof THREE.MeshPhysicalMaterial) {
+                  c.sheen = 0.66;
+                  c.sheenRoughness = 0.78;
+                }
+              }
+              c.userData = { ...m.userData, pbrFamily: bucket === 'ear' || bucket === 'softCream' ? 'furSoft' : 'fur' };
             }
+
+            if (c instanceof THREE.MeshPhysicalMaterial && isFur && !shouldPreserve && !this.profile.isPlayer) {
+              c.sheenColor.copy(c.color).lerp(new THREE.Color(0xfbf4ea), 0.45);
+            }
+            regionMatCache.set(cacheKey, c);
             return c;
           };
           mesh.material = Array.isArray(mesh.material)
-            ? mesh.material.map(cloneMat)
-            : cloneMat(mesh.material);
+            ? mesh.material.map(adaptMat)
+            : adaptMat(mesh.material);
+        }
+        if (!furBaseMat && mesh.material && !Array.isArray(mesh.material)) {
+          const mn = (mesh.material.name || '').toLowerCase();
+          if (mn.includes('fur') && !mn.includes('ear shadow')) {
+            furBaseMat = mesh.material;
+          }
         }
       }
     });
 
     this.modelContainer.add(cloned);
+    this.buildCuteTailGLB(bodyBone ?? cloned, furBaseMat, tintColor);
     this.buildDistressFaceGLB(cloned, headBone);
     this.buildCostumeAnchorsGLB(cloned, headBone, bodyBone, leftLegBone, rightLegBone);
 
@@ -298,35 +393,37 @@ export class MouseCharacter {
    */
   private buildProceduralPreview(): ProceduralLimbRig {
     const furBundle = this.pbr?.bundles.fur;
+    const furSoftBundle = this.pbr?.bundles.furSoft;
     const skinBundle = this.pbr?.bundles.skin;
     const furColor = new THREE.Color(this.profile.tintHex);
     const furMat = new THREE.MeshPhysicalMaterial({
       color: furColor,
       map: furBundle?.map ?? null,
       normalMap: furBundle?.normalMap ?? null,
-      normalScale: new THREE.Vector2(0.12, 0.12),
+      normalScale: new THREE.Vector2(0.14, 0.14),
       roughnessMap: furBundle?.roughnessMap ?? null,
       aoMap: furBundle?.aoMap ?? null,
-      aoMapIntensity: 0.12,
-      roughness: 0.88,
+      aoMapIntensity: 0.14,
+      roughness: 0.94,
       metalness: 0.0,
-      sheen: 0.65,
-      sheenRoughness: 0.68,
-      sheenColor: furColor.clone().lerp(new THREE.Color(0xffffff), 0.45),
-      envMapIntensity: 0.72,
+      sheen: 0.64,
+      sheenRoughness: 0.74,
+      sheenColor: furColor.clone().lerp(new THREE.Color(0xffffff), 0.42),
+      envMapIntensity: 0.52,
     });
     const bellyColor = new THREE.Color(this.profile.tintHex).lerp(new THREE.Color(0xfff6ea), 0.55);
     const bellyMat = new THREE.MeshPhysicalMaterial({
       color: bellyColor,
-      map: furBundle?.map ?? null,
-      normalMap: furBundle?.normalMap ?? null,
-      normalScale: new THREE.Vector2(0.1, 0.1),
-      roughnessMap: furBundle?.roughnessMap ?? null,
-      roughness: 0.92,
+      map: furSoftBundle?.map ?? furBundle?.map ?? null,
+      normalMap: furSoftBundle?.normalMap ?? furBundle?.normalMap ?? null,
+      normalScale: new THREE.Vector2(0.08, 0.08),
+      roughnessMap: furSoftBundle?.roughnessMap ?? furBundle?.roughnessMap ?? null,
+      roughness: 0.96,
       metalness: 0.0,
-      sheen: 0.85,
-      sheenRoughness: 0.7,
-      sheenColor: new THREE.Color(0xfffaf2),
+      sheen: 0.76,
+      sheenRoughness: 0.76,
+      sheenColor: new THREE.Color(0xfdf8f2),
+      envMapIntensity: 0.48,
     });
     const skinMat = new THREE.MeshPhysicalMaterial({
       color: this.profile.earHex,
@@ -475,16 +572,29 @@ export class MouseCharacter {
     const legR = makeLeg(1);
     bodyGroup.add(legL, legR);
 
-    // Smoothly tapered curved pink tail
+    // Cute compact curled storybook tail with delicate taper & fluffy base tuft
     const tailGroup = new THREE.Group();
-    tailGroup.position.set(0, -0.16, 0.42);
+    tailGroup.position.set(0, -0.17, 0.38);
+    const tuftGeo = new THREE.SphereGeometry(0.055, 12, 10);
+    const tuft = new THREE.Mesh(tuftGeo, furMat);
+    tuft.scale.set(1.12, 0.92, 0.88);
+    tuft.position.set(0, 0, 0.03);
+    tailGroup.add(tuft);
     const curve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(0, 0.08, 0.36),
-      new THREE.Vector3(0.14, 0.22, 0.64),
-      new THREE.Vector3(-0.08, 0.38, 0.85),
+      new THREE.Vector3(0, 0.01, 0.11),
+      new THREE.Vector3(0.04, 0.07, 0.2),
+      new THREE.Vector3(0.085, 0.17, 0.22),
+      new THREE.Vector3(0.06, 0.25, 0.16),
+      new THREE.Vector3(0.015, 0.26, 0.11),
     ]);
-    const tailGeo = createTaperedTubeGeometry(curve, 22, 12, (t) => 0.052 * (1 - t * 0.65), true);
+    const tailGeo = createTaperedTubeGeometry(
+      curve,
+      20,
+      10,
+      (t) => 0.036 * Math.pow(1 - t, 1.3) + 0.01,
+      true,
+    );
     const tailMesh = new THREE.Mesh(tailGeo, skinMat);
     tailMesh.castShadow = true;
     tailGroup.add(tailMesh);
@@ -505,6 +615,84 @@ export class MouseCharacter {
     this.shoeRAnchor = makeProcAnchor(legR, 0, -0.28, -0.08, 0.42);
 
     return { bodyGroup, headGroup, armL, armR, legL, legR, tailGroup, earL, earR };
+  }
+
+  /**
+   * Replaces HeroMouse_v2.glb's long tubular tail with a cute, compact, delicately curled
+   * storybook tail tucked seamlessly into the rump via a small fluffy fur tuft.
+   */
+  private buildCuteTailGLB(
+    parentTarget: THREE.Object3D,
+    furBaseMat: THREE.Material | null,
+    fallbackTint: THREE.Color,
+  ): void {
+    const pivot = new THREE.Group();
+    pivot.name = 'cute_curled_tail';
+    // Body bone sits at rest (0, 0.55, 0); rump surface at y=-0.07 is Z=0.69
+    pivot.position.set(0, -0.07, 0.59);
+
+    const furB = this.pbr?.bundles.fur;
+    const skinB = this.pbr?.bundles.skin;
+    const tuftMat =
+      furBaseMat ??
+      new THREE.MeshPhysicalMaterial({
+        color: fallbackTint.clone(),
+        map: furB?.map ?? null,
+        normalMap: furB?.normalMap ?? null,
+        normalScale: new THREE.Vector2(0.5, 0.5),
+        roughness: 0.94,
+        sheen: 0.8,
+        sheenRoughness: 0.65,
+        sheenColor: new THREE.Color(0xfff0d4),
+      });
+    if (!furBaseMat) applyPainterlyShading(tuftMat, 'fur');
+
+    const tailMat = new THREE.MeshPhysicalMaterial({
+      color: 0xe6b4b2,
+      map: skinB?.map ?? null,
+      normalMap: skinB?.normalMap ?? null,
+      normalScale: new THREE.Vector2(0.26, 0.26),
+      roughnessMap: skinB?.roughnessMap ?? null,
+      roughness: 0.9,
+      metalness: 0.0,
+      sheen: 0.58,
+      sheenRoughness: 0.68,
+      sheenColor: new THREE.Color(0xffece4),
+      envMapIntensity: 0.45,
+    });
+    applyPainterlyShading(tailMat, 'fur');
+
+    // Soft tiny fur tuft collar hides the tail root seamlessly against the plush body
+    const tuftGeo = new THREE.SphereGeometry(0.078, 12, 10);
+    const tuft = new THREE.Mesh(tuftGeo, tuftMat);
+    tuft.scale.set(1.16, 0.94, 0.9);
+    tuft.position.set(0, 0.0, 0.075);
+    tuft.castShadow = true;
+    pivot.add(tuft);
+
+    // Compact, gracefully tapered little curled tail (peeks only ~0.18 units behind the rump!)
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, 0.01, 0.14),
+      new THREE.Vector3(0.05, 0.08, 0.245),
+      new THREE.Vector3(0.11, 0.195, 0.27),
+      new THREE.Vector3(0.08, 0.295, 0.205),
+      new THREE.Vector3(0.02, 0.305, 0.135),
+    ]);
+    const tailGeo = createTaperedTubeGeometry(
+      curve,
+      20,
+      10,
+      (t) => 0.044 * Math.pow(1 - t, 1.35) + 0.012,
+      true,
+    );
+    const tailMesh = new THREE.Mesh(tailGeo, tailMat);
+    tailMesh.castShadow = true;
+    tailMesh.receiveShadow = true;
+    pivot.add(tailMesh);
+
+    parentTarget.add(pivot);
+    this.glbTailPivot = pivot;
   }
 
   private buildDistressFaceGLB(cloned: THREE.Group, headBone: THREE.Object3D | null): void {
@@ -774,6 +962,14 @@ export class MouseCharacter {
     ) {
       this.leftArmBone.quaternion.slerp(this.carryArmLQuat, this.carryBlend);
       this.rightArmBone.quaternion.slerp(this.carryArmRQuat, this.carryBlend);
+    }
+
+    // Gentle lively wag on the cute curled GLB replacement tail
+    if (this.glbTailPivot) {
+      const wagSpeed = isRunningState ? 1.25 : animState === 'celebrate' ? 1.65 : 0.6;
+      const wagAmp = isRunningState ? 0.3 : animState === 'celebrate' ? 0.38 : 0.16;
+      this.glbTailPivot.rotation.y = Math.sin(this.animTime * wagSpeed) * wagAmp;
+      this.glbTailPivot.rotation.x = animState === 'jump' ? -0.2 : Math.cos(this.animTime * wagSpeed) * 0.06;
     }
 
     if (this.rig) {

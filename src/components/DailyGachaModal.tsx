@@ -422,7 +422,7 @@ export function DailyGachaModal({
                 className="game-btn flex items-center justify-center gap-1.5 rounded-2xl border border-[#ffd854]/45 bg-white/12 py-3 text-sm font-bold text-[#fff6e6] hover:bg-white/20"
               >
                 <Shirt className="h-4 w-4 text-[#ffd854]" />
-                <span>着替えるへ</span>
+                <span>ドレスルームへ</span>
               </button>
             </div>
             <button
@@ -540,7 +540,7 @@ export function DailyGachaModal({
                 className="game-btn flex w-full items-center justify-center gap-1.5 rounded-2xl border border-[#ffd854]/45 bg-white/10 py-2.5 text-xs font-bold text-[#fff6e6] hover:bg-white/18"
               >
                 <Shirt className="h-4 w-4 text-[#ffd854]" />
-                <span>着替える</span>
+                <span>ドレスルーム</span>
               </button>
               <button
                 type="button"

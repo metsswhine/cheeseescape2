@@ -1,18 +1,21 @@
 import * as THREE from 'three';
 
 /**
- * Shared procedural PBR texture suite (Base Color / Albedo variation, Tangent-space Normal,
- * Linear Roughness, Cavity Ambient Occlusion) designed for seamless tiling, crisp anisotropy,
- * and mobile-friendly VRAM budgets.
+ * Shared procedural hand-painted PBR texture suite (Albedos with gouache/watercolor
+ * pigment variation, Tangent-space Normals, Linear Roughness, Cavity AO) tuned for
+ * warm animated-film visual richness and smooth mobile performance.
  *
  * Design notes:
- * - Detail `map` textures are high-value neutral luminance/micro-tint maps (mean ~0.88–0.96)
- *   so multiplying with an existing GLB material's `color` preserves the artist's palette
- *   while adding authentic grain, fibers, scratches, pores, mottling, and wear.
- * - `roughnessMap` textures are normalized toward 0.65–1.0 so setting `material.roughness`
- *   cleanly targets each material's physical roughness band without needing duplicate textures.
- * - `aoMap` textures use `channel = 0` (standard UV0 in Three.js r151+) so skinned meshes
- *   and imported GLBs gain cavity occlusion with zero UV2 buffer duplication.
+ * - Detail `map` textures preserve each GLB material's authored base palette while
+ *   adding painterly brushstrokes, wood grain/knots, tile edges & warm grout, woven
+ *   fabric crosshatch, leaf veins, directional soft fur strands, and organic mottling.
+ * - `roughnessMap` textures are normalized toward 0.65–1.0 so `material.roughness`
+ *   cleanly targets each material's natural band without duplicate textures.
+ * - `aoMap` textures use `channel = 0` (UV0) so skinned meshes and imported GLBs
+ *   gain soft cavity shading with zero extra UV2 memory cost.
+ * - `applyPainterlyShading` injects a lightweight, program-cached GLSL patch into
+ *   Three.js standard/physical materials for warm-sun / cool-sepia-shadow color
+ *   separation and velvety backlit rims on fur & fabric (works even without post-FX!).
  */
 export interface PBRTextureBundle {
   map: THREE.DataTexture;
@@ -28,17 +31,24 @@ export type PBRFamily =
   | 'metalBrushed'
   | 'metalAged'
   | 'ceramic'
+  | 'tile'
+  | 'paintedWood'
   | 'fabric'
+  | 'carpet'
   | 'plastic'
   | 'rubber'
   | 'stone'
   | 'fur'
+  | 'furSoft'
   | 'cheese'
   | 'skin'
   | 'organic'
+  | 'foliage'
   | 'marble'
   | 'paper'
   | 'glass';
+
+export type PainterlyMode = 'default' | 'fur' | 'fabric' | 'foliage' | 'metal' | 'tile';
 
 export interface PBRLibrary {
   bundles: Record<PBRFamily, PBRTextureBundle>;
@@ -112,7 +122,7 @@ function fbmPeriodic(
   return sum / norm;
 }
 
-/** Seamless periodic cellular (Worley F1) distance for pores, pebbles, cheese eyes, stone pits */
+/** Seamless periodic cellular (Worley F1/F2) distance */
 function worleyPeriodic(u: number, v: number, cells: number, seed: number): { f1: number; f2: number } {
   const x = u * cells;
   const y = v * cells;
@@ -138,6 +148,15 @@ function worleyPeriodic(u: number, v: number, cells: number, seed: number): { f1
     }
   }
   return { f1, f2 };
+}
+
+/** Soft gouache brushstroke dapple helper (adds painterly warmth & eliminates flat CG fill) */
+function gouacheDapple(u: number, v: number, freq: number, seed: number): number {
+  const warpU = (fbmPeriodic(u, v, freq, freq, 2, seed) - 0.5) * 0.12;
+  const warpV = (fbmPeriodic(u + 0.37, v + 0.19, freq, freq, 2, seed + 29) - 0.5) * 0.12;
+  const strokeA = fbmPeriodic(u + warpU, v + warpV, freq * 2, freq, 3, seed + 71);
+  const strokeB = fbmPeriodic(u - warpV + 0.51, v + warpU + 0.23, freq, freq * 2, 2, seed + 131);
+  return lerp(strokeA, strokeB, 0.46) - 0.5;
 }
 
 function makeDataTexture(
@@ -171,7 +190,6 @@ function buildNormalFromHeight(
   const idx = (x: number, y: number) => (y & mask) * size + (x & mask);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      // Sobel 3x3 gradient for smooth, alias-free normals
       const tl = height[idx(x - 1, y - 1)];
       const tc = height[idx(x, y - 1)];
       const tr = height[idx(x + 1, y - 1)];
@@ -263,194 +281,424 @@ function addScratchLayer(
 ): number {
   const n1 = fbmPeriodic(u, v, 3 + Math.round(horizontalBias * 18), 28, 2, seed);
   const n2 = fbmPeriodic(u + 0.37, v + 0.19, 28, 3 + Math.round(horizontalBias * 18), 2, seed + 17);
-  const line1 = Math.max(0, 1 - Math.abs(n1 - 0.5) * 46);
-  const line2 = Math.max(0, 1 - Math.abs(n2 - 0.5) * 52) * (1 - horizontalBias * 0.7);
+  const line1 = Math.max(0, 1 - Math.abs(n1 - 0.5) * 44);
+  const line2 = Math.max(0, 1 - Math.abs(n2 - 0.5) * 50) * (1 - horizontalBias * 0.7);
   return Math.max(line1, line2);
 }
 
 /**
- * Generates the complete procedural PBR texture library once per renderer.
- * Uses 512px textures on mobile/software WebGL and 512px (with high tiling/anisotropy)
- * on desktop so initial boot stays instant (< 120ms) while delivering ultra-crisp micro detail.
+ * Generates clean, lightweight box-projected UVs scaled in world units so flat untextured
+ * meshes (or long stretched planks/floors) receive crisp, square, un-stretched textures.
+ */
+export function ensureBoxProjectedUVs(
+  geom: THREE.BufferGeometry,
+  worldScale = 3.0,
+  forceOverwrite = false,
+): void {
+  if (!forceOverwrite && geom.attributes.uv) return;
+  const pos = geom.attributes.position;
+  if (!pos) return;
+  if (!geom.attributes.normal) {
+    geom.computeVertexNormals();
+  }
+  const norm = geom.attributes.normal;
+  const count = pos.count;
+  const uvs = new Float32Array(count * 2);
+  const invScale = 1 / Math.max(0.1, worldScale);
+
+  for (let i = 0; i < count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const ax = norm ? Math.abs(norm.getX(i)) : 0;
+    const ay = norm ? Math.abs(norm.getY(i)) : 1;
+    const az = norm ? Math.abs(norm.getZ(i)) : 0;
+
+    if (ay >= ax && ay >= az) {
+      uvs[i * 2] = x * invScale;
+      uvs[i * 2 + 1] = z * invScale;
+    } else if (ax >= ay && ax >= az) {
+      uvs[i * 2] = z * invScale;
+      uvs[i * 2 + 1] = y * invScale;
+    } else {
+      uvs[i * 2] = x * invScale;
+      uvs[i * 2 + 1] = y * invScale;
+    }
+  }
+  geom.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+}
+
+/**
+ * Applies a lightweight, mobile-safe hand-painted animated-film shader patch via `onBeforeCompile`.
+ * Programs are deduplicated via `customProgramCacheKey` so shaders compile once and share GPU state!
+ *
+ * Effects (subtle, tasteful, zero plastic/CG harshness):
+ * - Warm sunlit wrap lift & cool sepia-violet shadow color shift (Ghibli-inspired temperature contrast)
+ * - Soft velvety backlit Fresnel rim on `fur` and `fabric`
+ * - Gentle sunlit translucency glow on `foliage`
+ * - Subtle gouache tonal softness on all surfaces
+ */
+export function applyPainterlyShading(
+  mat: THREE.Material,
+  mode: PainterlyMode = 'default',
+): void {
+  if (!(mat instanceof THREE.MeshStandardMaterial)) return;
+  if (mat.userData.painterlyMode === mode) return;
+  mat.userData.painterlyMode = mode;
+
+  const isFur = mode === 'fur';
+  const isFabric = mode === 'fabric';
+  const isFoliage = mode === 'foliage';
+  const isMetal = mode === 'metal';
+
+  mat.customProgramCacheKey = () => `ce_painterly_v2_${mode}`;
+  mat.onBeforeCompile = (shader) => {
+    const rimStrength = isFur ? 0.21 : isFabric ? 0.11 : isFoliage ? 0.12 : isMetal ? 0.03 : 0.04;
+    const coolShadowLift = isMetal ? 0.025 : isFur ? 0.11 : isFoliage ? 0.09 : 0.075;
+    const rimColor = isFur
+      ? 'vec3(0.98, 0.94, 0.89)'
+      : isFoliage
+        ? 'vec3(0.84, 0.96, 0.62)'
+        : isFabric
+          ? 'vec3(0.97, 0.94, 0.90)'
+          : 'vec3(0.97, 0.94, 0.89)';
+    // Preserve each material's true hue instead of a blanket yellow tint
+    const litTint = isMetal
+      ? 'vec3(0.98, 1.00, 1.03)'
+      : isFoliage
+        ? 'vec3(0.96, 1.04, 0.93)'
+        : isFur
+          ? 'vec3(1.01, 1.00, 0.98)'
+          : 'vec3(1.02, 1.00, 0.97)';
+
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <lights_fragment_end>',
+      /* glsl */ `
+      #include <lights_fragment_end>
+      {
+        // Feature-film lighting contrast: preserve true material color with crisp cool-shadow separation
+        vec3 pViewDir = normalize(vViewPosition);
+        float pNdotV = clamp(dot(normalize(normal), pViewDir), 0.0, 1.0);
+        float pDirectLuma = dot(reflectedLight.directDiffuse, vec3(0.2126, 0.7152, 0.0722));
+        float pShadowZone = 1.0 - smoothstep(0.05, 0.56, pDirectLuma);
+
+        // Soft cool slate-indigo ambient bounce in deep shadow areas (avoids muddy gray/black & blanket yellowing)
+        vec3 pCoolShadowTint = vec3(0.50, 0.56, 0.72);
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * pCoolShadowTint * (pShadowZone * ${coolShadowLift.toFixed(3)});
+
+        // Gentle material-specific sunlit kiss (metals stay cool silver, foliage stays fresh green, wood stays warm)
+        float pLitMask = smoothstep(0.18, 0.92, pDirectLuma);
+        reflectedLight.directDiffuse *= mix(vec3(1.0), ${litTint}, pLitMask * ${(isMetal ? 0.24 : 0.34).toFixed(3)});
+
+        // Soft velvety rim light along curved silhouettes
+        float pRim = pow(1.0 - pNdotV, ${(isFur ? 2.25 : isFoliage ? 2.5 : 3.1).toFixed(2)});
+        float pUpBias = clamp(normal.y * 0.45 + 0.65, 0.28, 1.0);
+        reflectedLight.indirectDiffuse += mix(diffuseColor.rgb, ${rimColor}, ${(isFur ? 0.52 : 0.44).toFixed(2)}) * (pRim * pUpBias * ${rimStrength.toFixed(3)});
+
+        ${isFoliage ? `
+        // Natural fresh-green sunlit leaf translucency
+        reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.72, 0.94, 0.42) * (0.12 * (1.0 - pNdotV));
+        ` : ''}
+
+        ${isFur ? `
+        // Kill glossy/rubbery specular highlights so animal coat reads as soft fluffy velvet
+        reflectedLight.directSpecular *= 0.16;
+        reflectedLight.indirectSpecular *= 0.26;
+        ` : ''}
+      }
+      `,
+    );
+  };
+  mat.needsUpdate = true;
+}
+
+/**
+ * Generates the complete hand-painted procedural PBR texture library once per renderer.
+ * Uses 256px on software WebGL and 512px on real GPU for crisp micro-detail and fast boot.
  */
 export function createPBRLibrary(renderer: THREE.WebGLRenderer, isSoftwareGl: boolean): PBRLibrary {
   const isMobile = /iPhone|iPad|Android/i.test(navigator.userAgent);
   const isLowMem = isSoftwareGl || isMobile;
   const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy());
-  // 256 on software GL for instant boot, 512 on real GPU (seamless tiled detail stays razor sharp)
   const size = isSoftwareGl ? 256 : 512;
 
-  // 1. Natural Oak / Butcher Block Wood (planks, rings, knots, micro-scratches, varnish variation)
-  const wood = synthesizeBundle(size, maxAniso, 1.8, (u, v, rgb) => {
+  // 1. Hand-Painted Oak / Butcher Block Wood (rich planks, curved grain, knots, scratches, worn edges)
+  const wood = synthesizeBundle(size, maxAniso, 2.15, (u, v, rgb) => {
     const plankCount = 4;
     const pIdx = Math.floor(u * plankCount);
     const localU = u * plankCount - pIdx;
     const seamDist = Math.min(localU, 1 - localU);
-    const seam = seamDist < 0.025 ? 1 - seamDist / 0.025 : 0;
-    const plankTint = 0.88 + hash2Periodic(pIdx, 0, plankCount, 11) * 0.18;
+    const seam = seamDist < 0.03 ? 1 - seamDist / 0.03 : 0;
+    const edgeWear = seamDist >= 0.03 && seamDist < 0.09 ? 1 - (seamDist - 0.03) / 0.06 : 0;
+    const plankTint = 0.82 + hash2Periodic(pIdx, 0, plankCount, 11) * 0.28;
+    const warmShift = (hash2Periodic(pIdx, 5, plankCount, 19) - 0.5) * 0.06;
     const vOffset = hash2Periodic(pIdx, 3, plankCount, 29);
 
-    const warp = fbmPeriodic(u + pIdx * 0.17, v + vOffset, 4, 4, 3, 101) * 0.18;
-    const rings = Math.sin((localU * 9 + warp * 16 + pIdx * 1.9) * Math.PI * 2) * 0.5 + 0.5;
-    const fibers = fbmPeriodic(u * 1, v + vOffset, 32, 4, 4, 211);
-    const pores = fbmPeriodic(u, v + vOffset, 48, 8, 2, 307);
-    const scratches = addScratchLayer(u, v, 409, 0.25) * 0.18;
+    const warp = fbmPeriodic(u + pIdx * 0.17, v + vOffset, 3, 3, 3, 101) * 0.26;
+    const rings = Math.sin((localU * 6.5 + warp * 14 + pIdx * 1.9) * Math.PI * 2) * 0.5 + 0.5;
+    const fibers = fbmPeriodic(u, v + vOffset, 26, 4, 4, 211);
+    const brush = gouacheDapple(u, v + vOffset, 4, 257) * 0.14;
+    const pores = fbmPeriodic(u, v + vOffset, 38, 8, 2, 307);
+    const scratches = addScratchLayer(u, v, 409, 0.28) * 0.3;
+    const scuffPatch = Math.max(0, fbmPeriodic(u + pIdx * 0.29, v + 0.11, 5, 5, 3, 433) - 0.58) * 2.1;
 
-    // Occasional organic knot per plank
-    const knotU = 0.28 + hash2Periodic(pIdx, 7, plankCount, 71) * 0.44;
-    const knotV = 0.2 + hash2Periodic(pIdx, 9, plankCount, 83) * 0.6;
-    const kd = Math.hypot((localU - knotU) * 1.8, (v - knotV) * 0.75);
-    const knot = kd < 0.14 ? Math.cos((kd / 0.14) * Math.PI * 0.5) : 0;
+    // Expressive organic wood knot per plank
+    const knotU = 0.24 + hash2Periodic(pIdx, 7, plankCount, 71) * 0.52;
+    const knotV = 0.16 + hash2Periodic(pIdx, 9, plankCount, 83) * 0.68;
+    const kd = Math.hypot((localU - knotU) * 1.75, (v - knotV) * 0.72);
+    const knot = kd < 0.16 ? Math.cos((kd / 0.16) * Math.PI * 0.5) : 0;
+    const knotRing = kd < 0.24 ? Math.sin(kd * 44) * 0.09 * (1 - kd / 0.24) : 0;
 
-    const grain = lerp(rings, fibers, 0.55);
-    const lum = plankTint * (0.86 + grain * 0.18 - pores * 0.06 - knot * 0.28 - seam * 0.42 + scratches * 0.05);
-    // Warm golden oak subtle chromatic shift
-    rgb[0] = lum * (1.03 - knot * 0.04);
-    rgb[1] = lum * (0.98 - knot * 0.08);
-    rgb[2] = lum * (0.91 - knot * 0.12);
+    // Subtle tiny nail head near plank end
+    const nailD = Math.hypot((localU - 0.14) * plankCount, (v - ((pIdx * 0.27 + 0.08) % 1)) * 1.0);
+    const nail = nailD < 0.016 ? 1 - nailD / 0.016 : 0;
 
-    const h = 0.55 + grain * 0.18 - pores * 0.14 - knot * 0.16 - seam * 0.45 - scratches * 0.22;
-    const rough = 0.68 + (1 - grain) * 0.14 + pores * 0.12 + seam * 0.18 + scratches * 0.16;
-    const ao = 1 - seam * 0.52 - pores * 0.12 - knot * 0.22;
+    const grain = lerp(rings, fibers, 0.5);
+    const lum =
+      plankTint *
+      (0.84 +
+        grain * 0.22 +
+        brush -
+        pores * 0.08 -
+        knot * 0.34 +
+        knotRing -
+        seam * 0.46 +
+        scratches * 0.08 +
+        edgeWear * 0.07 +
+        scuffPatch * 0.04 -
+        nail * 0.32);
+    rgb[0] = lum * (1.04 + warmShift - knot * 0.05);
+    rgb[1] = lum * (0.96 - knot * 0.09);
+    rgb[2] = lum * (0.87 - warmShift - knot * 0.14);
+
+    const h = 0.55 + grain * 0.22 - pores * 0.14 - knot * 0.22 - seam * 0.52 - scratches * 0.28 - edgeWear * 0.08 - nail * 0.22;
+    const rough = 0.72 + (1 - grain) * 0.14 + pores * 0.08 + seam * 0.16 + scratches * 0.14 - scuffPatch * 0.08;
+    const ao = 1 - seam * 0.56 - pores * 0.12 - knot * 0.26 - edgeWear * 0.08 - nail * 0.3;
     return { height: h, rough, ao };
   });
 
-  // 2. Dark Aged Walnut / Charcoal Wood
-  const woodDark = synthesizeBundle(size, maxAniso, 2.0, (u, v, rgb) => {
-    const warp = fbmPeriodic(u, v, 3, 3, 3, 501) * 0.22;
-    const grain = Math.sin((u * 14 + warp * 12) * Math.PI * 2) * 0.5 + 0.5;
-    const fibers = fbmPeriodic(u, v, 36, 4, 4, 523);
-    const scratches = addScratchLayer(u, v, 541, 0.3) * 0.25;
-    const lum = 0.8 + grain * 0.18 + fibers * 0.12 - 0.08 + scratches * 0.12;
-    rgb[0] = lum * 1.02;
-    rgb[1] = lum * 0.96;
-    rgb[2] = lum * 0.92;
+  // 2. Dark Aged Walnut / Charcoal Wood (warm hand-brushed strokes, knots, fine wear scratches)
+  const woodDark = synthesizeBundle(size, maxAniso, 2.25, (u, v, rgb) => {
+    const warp = fbmPeriodic(u, v, 3, 3, 3, 501) * 0.26;
+    const grain = Math.sin((u * 11 + warp * 12) * Math.PI * 2) * 0.5 + 0.5;
+    const fibers = fbmPeriodic(u, v, 30, 4, 4, 523);
+    const brush = gouacheDapple(u, v, 4, 531) * 0.15;
+    const scratches = addScratchLayer(u, v, 541, 0.32) * 0.32;
+    const kd = Math.hypot((u - 0.62) * 1.9, (v - 0.34) * 0.8);
+    const knot = kd < 0.13 ? Math.cos((kd / 0.13) * Math.PI * 0.5) : 0;
+    const wear = Math.max(0, fbmPeriodic(u + 0.2, v + 0.4, 5, 5, 2, 557) - 0.6) * 2.0;
+
+    const lum = 0.8 + grain * 0.22 + fibers * 0.14 + brush - 0.07 - knot * 0.28 + scratches * 0.12 + wear * 0.06;
+    rgb[0] = lum * (1.03 + wear * 0.04);
+    rgb[1] = lum * 0.95;
+    rgb[2] = lum * 0.88;
     return {
-      height: 0.5 + grain * 0.2 + fibers * 0.16 - scratches * 0.3,
-      rough: 0.64 + (1 - fibers) * 0.22 + scratches * 0.2,
-      ao: 0.86 + grain * 0.12 - scratches * 0.12,
+      height: 0.5 + grain * 0.22 + fibers * 0.18 - knot * 0.2 - scratches * 0.34,
+      rough: 0.68 + (1 - fibers) * 0.18 + scratches * 0.16 - wear * 0.08,
+      ao: 0.83 + grain * 0.14 - knot * 0.24 - scratches * 0.14,
     };
   });
 
-  // 3. Cork Runner (cellular warm speckled granules)
-  const cork = synthesizeBundle(size, maxAniso, 2.4, (u, v, rgb) => {
-    const w = worleyPeriodic(u, v, 16, 601);
-    const micro = fbmPeriodic(u, v, 24, 24, 3, 619);
-    const pit = w.f1 < 0.22 ? 1 - w.f1 / 0.22 : 0;
+  // 3. Cork Runner (warm speckled granules with painterly richness)
+  const cork = synthesizeBundle(size, maxAniso, 2.6, (u, v, rgb) => {
+    const w = worleyPeriodic(u, v, 15, 601);
+    const micro = fbmPeriodic(u, v, 20, 20, 3, 619);
+    const brush = gouacheDapple(u, v, 5, 641) * 0.1;
+    const pit = w.f1 < 0.24 ? 1 - w.f1 / 0.24 : 0;
     const cellRim = clamp01((w.f2 - w.f1) * 2.2);
-    const speck = 0.86 + micro * 0.2 - pit * 0.26;
-    rgb[0] = speck * 1.03;
-    rgb[1] = speck * 0.96;
-    rgb[2] = speck * 0.86;
+    const speck = 0.85 + micro * 0.22 + brush - pit * 0.28;
+    rgb[0] = speck * 1.04;
+    rgb[1] = speck * 0.94;
+    rgb[2] = speck * 0.82;
     return {
-      height: 0.55 + cellRim * 0.18 - pit * 0.42 + micro * 0.1,
-      rough: 0.84 + pit * 0.14 + micro * 0.08,
-      ao: 0.96 - pit * 0.38,
+      height: 0.55 + cellRim * 0.2 - pit * 0.44 + micro * 0.1,
+      rough: 0.86 + pit * 0.12 + micro * 0.06,
+      ao: 0.94 - pit * 0.42,
     };
   });
 
-  // 4. Brushed Stainless Steel (fine horizontal anisotropic streaks + subtle cross scratches + micro sheen breakup)
-  const metalBrushed = synthesizeBundle(size, maxAniso, 1.35, (u, v, rgb) => {
-    const brush = fbmPeriodic(u, v, 2, 48, 3, 701, 0.55);
-    const fineBrush = noise2Periodic(u, v, 4, 96, 733);
-    const mottle = fbmPeriodic(u, v, 4, 4, 3, 751);
-    const scratches = addScratchLayer(u, v, 769, 0.8) * 0.35;
+  // 4. Painterly Brushed Stainless Steel (soft warm/cool reflection breakup, gentle anisotropic streaks)
+  const metalBrushed = synthesizeBundle(size, maxAniso, 1.4, (u, v, rgb) => {
+    const brush = fbmPeriodic(u, v, 2, 42, 3, 701, 0.55);
+    const fineBrush = noise2Periodic(u, v, 4, 84, 733);
+    const wash = gouacheDapple(u, v, 4, 751) * 0.09;
+    const scratches = addScratchLayer(u, v, 769, 0.78) * 0.34;
     const smudge = fbmPeriodic(u + 0.1, v + 0.2, 3, 3, 2, 787);
 
-    const val = 0.9 + (brush - 0.5) * 0.12 + (fineBrush - 0.5) * 0.06 - scratches * 0.08 + (mottle - 0.5) * 0.06;
-    rgb[0] = val * 0.99;
+    const val = 0.9 + (brush - 0.5) * 0.14 + (fineBrush - 0.5) * 0.06 - scratches * 0.08 + wash;
+    rgb[0] = val * 1.0;
     rgb[1] = val * 1.0;
-    rgb[2] = val * 1.02;
+    rgb[2] = val * 1.03;
 
-    const h = 0.5 + (brush - 0.5) * 0.28 + (fineBrush - 0.5) * 0.18 - scratches * 0.35;
-    const rough = 0.66 + (1 - brush) * 0.18 + smudge * 0.18 + scratches * 0.22;
-    const ao = 0.95 + brush * 0.05 - scratches * 0.12;
+    const h = 0.5 + (brush - 0.5) * 0.28 + (fineBrush - 0.5) * 0.16 - scratches * 0.32;
+    const rough = 0.68 + (1 - brush) * 0.16 + smudge * 0.18 + scratches * 0.2;
+    const ao = 0.94 + brush * 0.06 - scratches * 0.12;
     return { height: h, rough, ao };
   });
 
-  // 5. Aged Brass / Copper / Cast Iron (oxidation mottling, subtle verdigris/rust speckling, brushed wear)
-  const metalAged = synthesizeBundle(size, maxAniso, 1.75, (u, v, rgb) => {
-    const brush = fbmPeriodic(u, v, 3, 36, 3, 809);
-    const tarnish = fbmPeriodic(u, v, 6, 6, 4, 829);
-    const pits = worleyPeriodic(u, v, 14, 853);
-    const pit = pits.f1 < 0.18 ? 1 - pits.f1 / 0.18 : 0;
-    const scratch = addScratchLayer(u, v, 877, 0.45) * 0.28;
-    const patina = tarnish > 0.64 ? (tarnish - 0.64) / 0.36 : 0;
+  // 5. Aged Brass / Copper / Cast Iron (painterly patina mottling & worn warm edge sheen)
+  const metalAged = synthesizeBundle(size, maxAniso, 1.85, (u, v, rgb) => {
+    const brush = fbmPeriodic(u, v, 3, 32, 3, 809);
+    const tarnish = fbmPeriodic(u, v, 5, 5, 4, 829);
+    const wash = gouacheDapple(u, v, 4, 839) * 0.11;
+    const pits = worleyPeriodic(u, v, 13, 853);
+    const pit = pits.f1 < 0.2 ? 1 - pits.f1 / 0.2 : 0;
+    const scratch = addScratchLayer(u, v, 877, 0.42) * 0.28;
+    const patina = tarnish > 0.6 ? (tarnish - 0.6) / 0.4 : 0;
 
-    const lum = 0.94 - patina * 0.24 - pit * 0.18 + (brush - 0.5) * 0.09 + scratch * 0.08;
-    rgb[0] = lum * (1.02 - patina * 0.08);
-    rgb[1] = lum * (0.98 - patina * 0.02);
-    rgb[2] = lum * (0.92 + patina * 0.06);
+    const lum = 0.94 - patina * 0.26 - pit * 0.18 + (brush - 0.5) * 0.1 + wash + scratch * 0.07;
+    rgb[0] = lum * (1.03 - patina * 0.1);
+    rgb[1] = lum * (0.97 - patina * 0.01);
+    rgb[2] = lum * (0.88 + patina * 0.09);
     return {
-      height: 0.55 + (brush - 0.5) * 0.16 - pit * 0.36 - scratch * 0.28,
-      rough: 0.62 + patina * 0.34 + pit * 0.22 + (1 - brush) * 0.1,
-      ao: 0.98 - pit * 0.34 - patina * 0.16,
+      height: 0.55 + (brush - 0.5) * 0.18 - pit * 0.36 - scratch * 0.28,
+      rough: 0.64 + patina * 0.32 + pit * 0.2 + (1 - brush) * 0.1,
+      ao: 0.96 - pit * 0.36 - patina * 0.18,
     };
   });
 
-  // 6. Glazed Ceramic / Porcelain / Tile (subtle kiln undulation, tiny mineral flecks, faint wear)
-  const ceramic = synthesizeBundle(size, maxAniso, 0.95, (u, v, rgb) => {
-    const ripple = fbmPeriodic(u, v, 5, 5, 3, 907);
-    const fleck = noise2Periodic(u, v, 42, 42, 929) > 0.92 ? 0.07 : 0;
-    const micro = fbmPeriodic(u, v, 16, 16, 2, 947);
-    const lum = 0.96 + (ripple - 0.5) * 0.05 - fleck + (micro - 0.5) * 0.03;
-    rgb[0] = lum;
-    rgb[1] = lum * 0.995;
-    rgb[2] = lum * 0.985;
-    return {
-      height: 0.5 + (ripple - 0.5) * 0.22 + (micro - 0.5) * 0.08,
-      rough: 0.68 + (ripple - 0.5) * 0.18 + fleck * 2.2,
-      ao: 0.96 + ripple * 0.04,
-    };
-  });
-
-  // 7. Woven Fabric / Cushion / Runner / Rug (warp & weft threads, soft fuzz, crevice AO)
-  const fabric = synthesizeBundle(size, maxAniso, 2.5, (u, v, rgb) => {
-    const threads = 16;
-    const tx = u * threads;
-    const ty = v * threads;
-    const ix = Math.floor(tx);
-    const iy = Math.floor(ty);
-    const fx = tx - ix;
-    const fy = ty - iy;
-    const warpOver = (ix + iy) % 2 === 0;
-
-    const warpH = Math.sin(fx * Math.PI) * (warpOver ? 1.0 : 0.68);
-    const weftH = Math.sin(fy * Math.PI) * (warpOver ? 0.68 : 1.0);
-    const weave = Math.max(warpH, weftH);
-    const fuzz = fbmPeriodic(u, v, 32, 32, 3, 1009);
-    const mottle = fbmPeriodic(u, v, 4, 4, 3, 1031);
-
-    const lum = 0.8 + weave * 0.2 + (fuzz - 0.5) * 0.08 + (mottle - 0.5) * 0.08;
-    rgb[0] = lum;
+  // 6. Hand-Glazed Ceramic / Porcelain (soft kiln ripple, subtle painterly speckles, warm glaze pooling)
+  const ceramic = synthesizeBundle(size, maxAniso, 1.15, (u, v, rgb) => {
+    const ripple = fbmPeriodic(u, v, 4, 4, 3, 907);
+    const wash = gouacheDapple(u, v, 4, 919) * 0.08;
+    const fleck = noise2Periodic(u, v, 34, 34, 929) > 0.91 ? 0.11 : 0;
+    const micro = fbmPeriodic(u, v, 14, 14, 2, 947);
+    const lum = 0.95 + (ripple - 0.5) * 0.07 + wash - fleck + (micro - 0.5) * 0.04;
+    rgb[0] = lum * 1.01;
     rgb[1] = lum * 0.99;
+    rgb[2] = lum * 0.96;
+    return {
+      height: 0.5 + (ripple - 0.5) * 0.26 + (micro - 0.5) * 0.1,
+      rough: 0.7 + (ripple - 0.5) * 0.18 + fleck * 2.0,
+      ao: 0.94 + ripple * 0.06,
+    };
+  });
+
+  // 7. Hand-Painted Kitchen Floor / Wall Tile (organic beveled tiles, kiln tint variety, warm recessed grout)
+  const tile = synthesizeBundle(size, maxAniso, 2.2, (u, v, rgb) => {
+    const grid = 2;
+    const gu = u * grid;
+    const gv = v * grid;
+    const ix = Math.floor(gu);
+    const iy = Math.floor(gv);
+    const lu = gu - ix;
+    const lv = gv - iy;
+
+    // Slight hand-drawn edge wobble so tiles feel painted rather than CAD-sharp
+    const wobble = (fbmPeriodic(u, v, 12, 12, 2, 967) - 0.5) * 0.022;
+    const edgeDist = Math.min(lu + wobble, 1 - lu - wobble, lv + wobble, 1 - lv - wobble);
+    const groutW = 0.045;
+    const groutMask = edgeDist < groutW ? 1 - clamp01(edgeDist / groutW) : 0;
+    const bevelMask = edgeDist >= groutW && edgeDist < groutW + 0.055 ? (edgeDist - groutW) / 0.055 : 1;
+
+    const tileTone = 0.89 + hash2Periodic(ix, iy, grid, 977) * 0.15;
+    const warmShift = (hash2Periodic(ix, iy, grid, 983) - 0.5) * 0.05;
+    const wash = gouacheDapple(u, v, 3, 991) * 0.09;
+    const fleck = noise2Periodic(u, v, 38, 38, 997) > 0.94 ? 0.08 : 0;
+
+    // Subtle darker glaze rim near tile edges (classic watercolor/gouache edge pooling!)
+    const rimPool = (1 - bevelMask) * 0.12;
+    const tileLum = tileTone * (0.98 + wash - rimPool - fleck);
+    const groutLum = 0.62 + (noise2Periodic(u, v, 32, 32, 999) - 0.5) * 0.08;
+
+    const lum = lerp(tileLum, groutLum, groutMask);
+    rgb[0] = lum * lerp(1.02 + warmShift, 0.96, groutMask);
+    rgb[1] = lum * lerp(0.99, 0.90, groutMask);
+    rgb[2] = lum * lerp(0.94 - warmShift, 0.81, groutMask);
+
+    return {
+      height: lerp(0.56 + bevelMask * 0.16 + wash * 0.35, 0.12, groutMask),
+      rough: lerp(0.72 + wash * 0.3 + rimPool * 0.6, 0.96, groutMask),
+      ao: lerp(0.96 - rimPool * 0.45, 0.52, groutMask),
+    };
+  });
+
+  // 8. Hand-Painted Gouache Wood / Plaster (cabinets, walls, trim — gentle brushwork + tiny aged paint-chip flecks)
+  const paintedWood = synthesizeBundle(size, maxAniso, 1.35, (u, v, rgb) => {
+    const wash = gouacheDapple(u, v, 4, 1051) * 0.13;
+    const brushFine = fbmPeriodic(u, v, 20, 6, 3, 1069) - 0.5;
+    const chalk = fbmPeriodic(u, v, 14, 14, 2, 1087) - 0.5;
+    const grainUnder = Math.sin((u * 7 + fbmPeriodic(u, v, 3, 3, 2, 1093) * 3.2) * Math.PI * 2) * 0.028;
+    // Sparse delicate paint-peel specks showing warm raw wood undertone
+    const peelNoise = fbmPeriodic(u + 0.17, v + 0.43, 9, 9, 3, 1097);
+    const chipMask = peelNoise > 0.77 ? clamp01((peelNoise - 0.77) / 0.08) * 0.35 : 0;
+
+    const lum = 0.94 + wash + brushFine * 0.075 + chalk * 0.04 + grainUnder - chipMask * 0.18;
+    rgb[0] = lerp(lum * 1.01, lum * 0.96, chipMask);
+    rgb[1] = lerp(lum * 0.995, lum * 0.86, chipMask);
+    rgb[2] = lerp(lum * 0.96, lum * 0.72, chipMask);
+    return {
+      height: 0.5 + brushFine * 0.25 + chalk * 0.16 + wash * 0.4 - chipMask * 0.28,
+      rough: 0.82 + (0.5 - Math.abs(brushFine)) * 0.14 + wash * 0.18 + chipMask * 0.12,
+      ao: 0.94 + wash * 0.22 + chalk * 0.05 - chipMask * 0.18,
+    };
+  });
+
+  // 9. Irregular Hand-Loomed Linen / Cushion Fabric (natural slub variation, zero rigid grid!)
+  const fabric = synthesizeBundle(size, maxAniso, 1.85, (u, v, rgb) => {
+    const warpJ = (fbmPeriodic(u, v, 10, 4, 2, 1007) - 0.5) * 0.04;
+    const weftJ = (fbmPeriodic(u, v, 4, 10, 2, 1013) - 0.5) * 0.04;
+    const warpSlub = fbmPeriodic(u + warpJ, v, 24, 5, 3, 1019);
+    const weftSlub = fbmPeriodic(u, v + weftJ, 5, 24, 3, 1021);
+    const weave = lerp(warpSlub, weftSlub, 0.5);
+    const fuzz = fbmPeriodic(u, v, 22, 22, 3, 1009);
+    const wash = gouacheDapple(u, v, 3, 1031) * 0.14;
+
+    const lum = 0.87 + (weave - 0.5) * 0.18 + (fuzz - 0.5) * 0.09 + wash;
+    rgb[0] = lum * 1.01;
+    rgb[1] = lum * 0.995;
     rgb[2] = lum * 0.975;
     return {
-      height: weave * 0.72 + fuzz * 0.22,
-      rough: 0.86 + (1 - weave) * 0.14 + (fuzz - 0.5) * 0.08,
-      ao: 0.62 + weave * 0.38,
+      height: 0.48 + weave * 0.34 + fuzz * 0.2,
+      rough: 0.9 + (1 - weave) * 0.08 + (fuzz - 0.5) * 0.05,
+      ao: 0.78 + weave * 0.22,
     };
   });
 
-  // 8. Molded Plastic (subtle orange-peel micro grain + light handling scuffs)
-  const plastic = synthesizeBundle(size, maxAniso, 0.8, (u, v, rgb) => {
-    const peel = fbmPeriodic(u, v, 24, 24, 3, 1103);
-    const smudge = fbmPeriodic(u, v, 4, 4, 2, 1129);
-    const scratch = addScratchLayer(u, v, 1151, 0.15) * 0.2;
-    const lum = 0.95 + (peel - 0.5) * 0.04 + (smudge - 0.5) * 0.04 + scratch * 0.03;
-    rgb[0] = lum;
-    rgb[1] = lum;
-    rgb[2] = lum;
+  // 9b. Artisan Woven Carpet / Runner (organic abrash dye mottling, irregular tufted slub pile, zero checkerboard!)
+  const carpet = synthesizeBundle(size, maxAniso, 1.95, (u, v, rgb) => {
+    // Organic warp/weft drift breaks any tiled repetition across large rugs & runners
+    const driftU = (fbmPeriodic(u, v, 3, 3, 2, 1039) - 0.5) * 0.055;
+    const driftV = (fbmPeriodic(u + 0.31, v + 0.17, 3, 3, 2, 1049) - 0.5) * 0.055;
+    const warpRib = fbmPeriodic(u + driftU, v, 20, 4, 3, 1061);
+    const weftRib = fbmPeriodic(u, v + driftV, 4, 14, 3, 1063);
+    const slub = lerp(warpRib, weftRib, 0.56);
+    const tuft = fbmPeriodic(u + driftU * 0.4, v + driftV * 0.4, 28, 28, 3, 1067);
+    // Natural hand-dyed abrash mottling bands & subtle color pools
+    const abrash = fbmPeriodic(u, v, 2, 6, 3, 1071);
+    const dapple = gouacheDapple(u, v, 3, 1077) * 0.13;
+    const wearMask = Math.max(0, fbmPeriodic(u + 0.42, v + 0.13, 3, 3, 2, 1081) - 0.52) * 1.4;
+
+    const lum = 0.85 + (slub - 0.5) * 0.2 + (tuft - 0.5) * 0.1 + (abrash - 0.5) * 0.12 + dapple + wearMask * 0.04;
+    rgb[0] = lum * (1.02 + (abrash - 0.5) * 0.04);
+    rgb[1] = lum * 0.99;
+    rgb[2] = lum * (0.95 - (abrash - 0.5) * 0.03);
     return {
-      height: 0.5 + (peel - 0.5) * 0.18 - scratch * 0.25,
-      rough: 0.72 + (peel - 0.5) * 0.16 + smudge * 0.14 + scratch * 0.22,
-      ao: 0.96 + peel * 0.04,
+      height: 0.42 + slub * 0.32 + tuft * 0.28 - wearMask * 0.08,
+      rough: 0.92 + (1 - tuft) * 0.08,
+      ao: 0.76 + slub * 0.16 + tuft * 0.1 - wearMask * 0.04,
     };
   });
 
-  // 9. Vulcanized Rubber (matte pebbled elastomer with worn streaks)
-  const rubber = synthesizeBundle(size, maxAniso, 1.5, (u, v, rgb) => {
-    const grit = fbmPeriodic(u, v, 32, 32, 3, 1201);
+  // 10. Soft Matte Molded Resin / Toy Painted Surface (subtle warm orange-peel + brushed wash)
+  const plastic = synthesizeBundle(size, maxAniso, 0.95, (u, v, rgb) => {
+    const peel = fbmPeriodic(u, v, 20, 20, 3, 1103);
+    const wash = gouacheDapple(u, v, 4, 1129) * 0.09;
+    const scratch = addScratchLayer(u, v, 1151, 0.15) * 0.18;
+    const lum = 0.94 + (peel - 0.5) * 0.05 + wash + scratch * 0.03;
+    rgb[0] = lum * 1.01;
+    rgb[1] = lum;
+    rgb[2] = lum * 0.98;
+    return {
+      height: 0.5 + (peel - 0.5) * 0.2 - scratch * 0.24,
+      rough: 0.76 + (peel - 0.5) * 0.14 + scratch * 0.2,
+      ao: 0.95 + peel * 0.05,
+    };
+  });
+
+  // 11. Matte Vulcanized Rubber
+  const rubber = synthesizeBundle(size, maxAniso, 1.55, (u, v, rgb) => {
+    const grit = fbmPeriodic(u, v, 30, 30, 3, 1201);
     const wear = fbmPeriodic(u, v, 5, 5, 3, 1223);
     const lum = 0.86 + (grit - 0.5) * 0.12 + (wear - 0.5) * 0.1;
     rgb[0] = lum;
@@ -458,147 +706,207 @@ export function createPBRLibrary(renderer: THREE.WebGLRenderer, isSoftwareGl: bo
     rgb[2] = lum;
     return {
       height: 0.5 + (grit - 0.5) * 0.35 + (wear - 0.5) * 0.12,
-      rough: 0.82 + grit * 0.14 - wear * 0.12,
-      ao: 0.88 + grit * 0.12,
+      rough: 0.84 + grit * 0.14 - wear * 0.1,
+      ao: 0.86 + grit * 0.14,
     };
   });
 
-  // 10. Stone / Concrete / Terracotta (mineral aggregates, micro pitting, weathering)
-  const stone = synthesizeBundle(size, maxAniso, 2.2, (u, v, rgb) => {
-    const macro = fbmPeriodic(u, v, 5, 5, 4, 1301);
-    const fine = fbmPeriodic(u, v, 24, 24, 3, 1327);
-    const w = worleyPeriodic(u, v, 12, 1361);
-    const pit = w.f1 < 0.2 ? 1 - w.f1 / 0.2 : 0;
-    const crack = Math.max(0, 1 - Math.abs(fbmPeriodic(u, v, 4, 4, 3, 1399) - 0.5) * 32);
+  // 12. Hand-Painted Stone / Terracotta / Concrete
+  const stone = synthesizeBundle(size, maxAniso, 2.4, (u, v, rgb) => {
+    const macro = fbmPeriodic(u, v, 4, 4, 4, 1301);
+    const fine = fbmPeriodic(u, v, 22, 22, 3, 1327);
+    const wash = gouacheDapple(u, v, 4, 1341) * 0.12;
+    const w = worleyPeriodic(u, v, 11, 1361);
+    const pit = w.f1 < 0.22 ? 1 - w.f1 / 0.22 : 0;
+    const crack = Math.max(0, 1 - Math.abs(fbmPeriodic(u, v, 4, 4, 3, 1399) - 0.5) * 28);
 
-    const lum = 0.88 + (macro - 0.5) * 0.18 + (fine - 0.5) * 0.12 - pit * 0.16 - crack * 0.28;
+    const lum = 0.88 + (macro - 0.5) * 0.2 + wash + (fine - 0.5) * 0.12 - pit * 0.18 - crack * 0.3;
+    rgb[0] = lum * 1.03;
+    rgb[1] = lum * 0.99;
+    rgb[2] = lum * 0.94;
+    return {
+      height: 0.55 + (macro - 0.5) * 0.22 + (fine - 0.5) * 0.16 - pit * 0.3 - crack * 0.44,
+      rough: 0.82 + (1 - fine) * 0.14 + pit * 0.1,
+      ao: 0.92 - pit * 0.3 - crack * 0.42,
+    };
+  });
+
+  // 13. Natural Non-Striped Animal Coat (irregular overlapping short down + soft guard wisps, ZERO corduroy stripes!)
+  const fur = synthesizeBundle(size, maxAniso, 0.92, (u, v, rgb) => {
+    // Mix three non-aligned organic frequencies so UV seams & polar wraps never create carved lines
+    const warpU = (fbmPeriodic(u, v, 4, 4, 2, 1409) - 0.5) * 0.16;
+    const warpV = (fbmPeriodic(u + 0.37, v + 0.21, 4, 4, 2, 1417) - 0.5) * 0.16;
+    // Isotropic downy undercoat (short soft hairs)
+    const down = fbmPeriodic(u + warpU, v + warpV, 16, 16, 3, 1427, 0.54);
+    // Gentle overlapping diagonal tuft layer A (tilted ~25° via periodic blend)
+    const guardA = fbmPeriodic(u * 1.0 + v * 0.5 + warpU, v - warpV, 11, 8, 3, 1451, 0.5);
+    // Counter-tilted soft tuft layer B so no single dominant stripe direction ever emerges
+    const guardB = fbmPeriodic(u - v * 0.5 + warpV + 0.31, v + warpU + 0.17, 9, 12, 3, 1469, 0.5);
+    // Broad natural coat tone variation (gentle dappled mottling)
+    const coatPatch = fbmPeriodic(u, v, 3, 3, 3, 1481);
+    const fineVelvet = fbmPeriodic(u + 0.19, v + 0.43, 28, 28, 2, 1493);
+
+    const guardMix = lerp(guardA, guardB, 0.5);
+    const plush = down * 0.44 + guardMix * 0.38 + fineVelvet * 0.18;
+    const patch = 0.95 + (coatPatch - 0.5) * 0.1;
+
+    // Gentle sunlit-tip / soft-root tonal range (0.89–1.04) — reads as silky touchable fur, never wood-carved!
+    const lum = patch * (0.91 + plush * 0.14);
+    rgb[0] = lum * (1.01 + (plush - 0.5) * 0.02);
+    rgb[1] = lum * 1.0;
+    rgb[2] = lum * (0.99 - (1 - plush) * 0.015);
+    return {
+      height: 0.42 + plush * 0.42 + coatPatch * 0.16,
+      rough: 0.91 + (1 - plush) * 0.08,
+      ao: 0.84 + plush * 0.16,
+    };
+  });
+
+  // 13b. Extra-Fine Velvety Down Fur (ears, cheeks, muzzle, chest & belly — ultra-soft plush peach fuzz!)
+  const furSoft = synthesizeBundle(size, maxAniso, 0.52, (u, v, rgb) => {
+    const warpU = (fbmPeriodic(u, v, 3, 3, 2, 1501) - 0.5) * 0.12;
+    const warpV = (fbmPeriodic(u + 0.29, v + 0.41, 3, 3, 2, 1507) - 0.5) * 0.12;
+    const velvet = fbmPeriodic(u + warpU, v + warpV, 18, 18, 3, 1513, 0.52);
+    const fluff = fbmPeriodic(u - warpV, v + warpU, 10, 10, 2, 1519);
+    const glow = fbmPeriodic(u, v, 3, 3, 2, 1529);
+
+    const soft = velvet * 0.56 + fluff * 0.44;
+    const lum = 0.95 + (soft - 0.5) * 0.09 + (glow - 0.5) * 0.05;
     rgb[0] = lum * 1.01;
-    rgb[1] = lum * 0.995;
-    rgb[2] = lum * 0.97;
+    rgb[1] = lum * 0.998;
+    rgb[2] = lum * 0.985;
     return {
-      height: 0.55 + (macro - 0.5) * 0.2 + (fine - 0.5) * 0.16 - pit * 0.28 - crack * 0.42,
-      rough: 0.78 + (1 - fine) * 0.16 + pit * 0.12,
-      ao: 0.94 - pit * 0.26 - crack * 0.38,
+      height: 0.46 + soft * 0.36 + glow * 0.12,
+      rough: 0.94 + (1 - soft) * 0.05,
+      ao: 0.9 + soft * 0.1,
     };
   });
 
-  // 11. Layered Organic Animal Fur / Coat (directional flowing micro-strands, undercoat depth)
-  const fur = synthesizeBundle(size, maxAniso, 2.3, (u, v, rgb) => {
-    const swirl = fbmPeriodic(u, v, 3, 3, 2, 1409) * 0.08;
-    const strandsA = fbmPeriodic(u + swirl, v, 38, 6, 4, 1427, 0.58);
-    const strandsB = fbmPeriodic(u - swirl * 0.7 + 0.31, v + 0.17, 26, 5, 3, 1451, 0.55);
-    const tufts = fbmPeriodic(u, v, 6, 4, 2, 1481);
-    const clump = lerp(strandsA, strandsB, 0.48);
-    const strandPeak = Math.pow(clamp01(clump * 1.12), 1.35);
-    const dapple = 0.88 + tufts * 0.18;
-
-    const lum = dapple * (0.76 + strandPeak * 0.32);
-    rgb[0] = lum;
-    rgb[1] = lum * 0.985;
-    rgb[2] = lum * 0.96;
-    return {
-      height: strandPeak * 0.78 + tufts * 0.22,
-      rough: 0.8 + (1 - strandPeak) * 0.2,
-      ao: 0.6 + strandPeak * 0.4,
-    };
-  });
-
-  // 12. Aged Swiss / Cheddar Cheese (creamy waxy curd, recessed pores, subtle mottled gold)
-  const cheese = synthesizeBundle(size, maxAniso, 2.1, (u, v, rgb) => {
-    const curd = fbmPeriodic(u, v, 10, 10, 4, 1511);
-    const micro = fbmPeriodic(u, v, 32, 32, 2, 1543);
-    const w = worleyPeriodic(u, v, 6, 1571);
-    const hole = w.f1 < 0.26 ? clamp01(1 - w.f1 / 0.26) : 0;
+  // 14. Gouache Golden Cheese (creamy warm mottling, appetizing honey-amber recessed eyes)
+  const cheese = synthesizeBundle(size, maxAniso, 2.3, (u, v, rgb) => {
+    const curd = fbmPeriodic(u, v, 8, 8, 4, 1511);
+    const wash = gouacheDapple(u, v, 4, 1523) * 0.12;
+    const micro = fbmPeriodic(u, v, 28, 28, 2, 1543);
+    const w = worleyPeriodic(u, v, 5, 1571);
+    const hole = w.f1 < 0.27 ? clamp01(1 - w.f1 / 0.27) : 0;
     const holeCurve = Math.sin(hole * Math.PI * 0.5);
-    const rim = w.f1 >= 0.26 && w.f1 < 0.33 ? 1 - (w.f1 - 0.26) / 0.07 : 0;
+    const rim = w.f1 >= 0.27 && w.f1 < 0.35 ? 1 - (w.f1 - 0.27) / 0.08 : 0;
 
-    const lum = 0.96 + (curd - 0.5) * 0.12 - holeCurve * 0.34 + rim * 0.06;
-    rgb[0] = lum * 1.04;
-    rgb[1] = lum * (0.94 - holeCurve * 0.12);
-    rgb[2] = lum * (0.78 - holeCurve * 0.2);
+    const lum = 0.96 + (curd - 0.5) * 0.12 + wash - holeCurve * 0.38 + rim * 0.08;
+    rgb[0] = lum * 1.05;
+    rgb[1] = lum * (0.94 - holeCurve * 0.14);
+    rgb[2] = lum * (0.76 - holeCurve * 0.24);
     return {
-      height: 0.62 + (curd - 0.5) * 0.12 + (micro - 0.5) * 0.06 + rim * 0.08 - holeCurve * 0.58,
-      rough: 0.68 + holeCurve * 0.26 + (micro - 0.5) * 0.12,
-      ao: 1.0 - holeCurve * 0.54,
+      height: 0.62 + (curd - 0.5) * 0.14 + (micro - 0.5) * 0.06 + rim * 0.1 - holeCurve * 0.62,
+      rough: 0.72 + holeCurve * 0.24 + (micro - 0.5) * 0.1,
+      ao: 1.0 - holeCurve * 0.58,
     };
   });
 
-  // 13. Biological Nose Leather / Paw Pad Skin (pebbled moist micro-cells)
-  const skin = synthesizeBundle(size, maxAniso, 1.85, (u, v, rgb) => {
-    const w = worleyPeriodic(u, v, 20, 1601);
-    const bump = clamp01(1 - w.f1 * 1.7);
-    const mottle = fbmPeriodic(u, v, 6, 6, 3, 1627);
-    const lum = 0.9 + (mottle - 0.5) * 0.12 + bump * 0.1;
-    rgb[0] = lum * 1.02;
-    rgb[1] = lum * 0.96;
-    rgb[2] = lum * 0.96;
+  // 15. Soft Organic Nose / Paw Pad / Inner Ear Skin (pebbled velvety matte, no rubber glare)
+  const skin = synthesizeBundle(size, maxAniso, 1.55, (u, v, rgb) => {
+    const w = worleyPeriodic(u, v, 18, 1601);
+    const bump = clamp01(1 - w.f1 * 1.65);
+    const wash = gouacheDapple(u, v, 4, 1627) * 0.12;
+    const lum = 0.9 + wash + bump * 0.1;
+    rgb[0] = lum * 1.04;
+    rgb[1] = lum * 0.95;
+    rgb[2] = lum * 0.94;
     return {
-      height: bump * 0.68 + mottle * 0.18,
-      rough: 0.65 + (1 - bump) * 0.25 + (mottle - 0.5) * 0.1,
+      height: bump * 0.62 + (wash + 0.5) * 0.22,
+      rough: 0.78 + (1 - bump) * 0.18,
       ao: 0.78 + bump * 0.22,
     };
   });
 
-  // 14. Organic Produce / Leaves / Vegetables (waxy cellular dimples + subtle speckles)
-  const organic = synthesizeBundle(size, maxAniso, 1.4, (u, v, rgb) => {
+  // 16. Hand-Painted Organic Produce (tomato, lemon, carrot — painterly dimples & blush variation)
+  const organic = synthesizeBundle(size, maxAniso, 1.55, (u, v, rgb) => {
     const cell = fbmPeriodic(u, v, 14, 14, 3, 1709);
-    const mottle = fbmPeriodic(u, v, 4, 4, 3, 1733);
-    const fleck = noise2Periodic(u, v, 36, 36, 1759) > 0.9 ? 0.08 : 0;
-    const lum = 0.92 + (mottle - 0.5) * 0.14 + (cell - 0.5) * 0.08 - fleck;
-    rgb[0] = lum;
-    rgb[1] = lum;
-    rgb[2] = lum;
+    const wash = gouacheDapple(u, v, 4, 1733) * 0.16;
+    const fleck = noise2Periodic(u, v, 32, 32, 1759) > 0.89 ? 0.11 : 0;
+    const lum = 0.92 + wash + (cell - 0.5) * 0.1 - fleck;
+    rgb[0] = lum * (1.02 + wash * 0.2);
+    rgb[1] = lum * (0.99 - wash * 0.1);
+    rgb[2] = lum * 0.94;
     return {
-      height: 0.5 + (cell - 0.5) * 0.26 + (mottle - 0.5) * 0.12,
-      rough: 0.68 + (mottle - 0.5) * 0.2 + fleck * 2.0,
-      ao: 0.92 + cell * 0.08,
+      height: 0.5 + (cell - 0.5) * 0.28 + wash * 0.35,
+      rough: 0.72 + wash * 0.35 + fleck * 2.0,
+      ao: 0.9 + cell * 0.1,
     };
   });
 
-  // 15. Veined Carrara Marble (flowing mineral veins on smooth cream stone)
-  const marble = synthesizeBundle(size, maxAniso, 0.85, (u, v, rgb) => {
+  // 17. Hand-Painted Foliage / Herbs (organic curving midrib, natural green hue, delicate branching veins)
+  const foliage = synthesizeBundle(size, maxAniso, 1.85, (u, v, rgb) => {
+    const midCurve = (v - 0.5) * 0.08 + Math.sin(v * Math.PI * 2) * 0.015;
+    const midDist = Math.abs(u - 0.5 - midCurve);
+    const midrib = Math.exp(-midDist * 42.0);
+    // Slightly irregular curved lateral veins
+    const veinJitter = (fbmPeriodic(u, v, 6, 6, 2, 1763) - 0.5) * 0.32;
+    const veinCoord = v * 6.5 - midDist * 4.8 + veinJitter;
+    const veinWave = Math.abs(Math.sin(veinCoord * Math.PI));
+    const lateralVein = Math.pow(clamp01(1 - veinWave), 9.0) * Math.max(0, 1 - midDist * 1.45);
+    const veins = clamp01(midrib * 0.92 + lateralVein * 0.74);
+
+    const wash = gouacheDapple(u, v, 4, 1777) * 0.15;
+    const tipFresh = clamp01(v * 0.6 + (1 - midDist * 2) * 0.4);
+    const baseLum = 0.82 + tipFresh * 0.2 + wash;
+
+    // Fresh natural botanical green (not yellowed!)
+    rgb[0] = baseLum * (0.88 + veins * 0.18 + tipFresh * 0.06);
+    rgb[1] = baseLum * (1.04 + veins * 0.12);
+    rgb[2] = baseLum * (0.86 - veins * 0.04);
+    return {
+      height: 0.46 + veins * 0.36 + wash * 0.22,
+      rough: 0.76 + (1 - veins) * 0.14 + wash * 0.18,
+      ao: 0.8 + tipFresh * 0.12 + veins * 0.12,
+    };
+  });
+
+  // 18. Veined Warm Carrara Marble
+  const marble = synthesizeBundle(size, maxAniso, 0.95, (u, v, rgb) => {
     const warp = fbmPeriodic(u, v, 4, 4, 4, 1801) * 0.45;
     const veinRaw = Math.abs(Math.sin((u * 2.5 + v * 1.5 + warp * 3.8) * Math.PI * 2));
-    const vein = Math.pow(clamp01(1 - veinRaw), 7.0);
-    const secondary = Math.pow(clamp01(1 - Math.abs(Math.sin((u * 4 - v * 2 + warp * 2.5) * Math.PI * 2))), 11.0) * 0.55;
+    const vein = Math.pow(clamp01(1 - veinRaw), 6.5);
+    const secondary = Math.pow(clamp01(1 - Math.abs(Math.sin((u * 4 - v * 2 + warp * 2.5) * Math.PI * 2))), 10.5) * 0.55;
     const totalVein = clamp01(vein + secondary);
-    const lum = 0.96 - totalVein * 0.28 + (fbmPeriodic(u, v, 8, 8, 2, 1831) - 0.5) * 0.04;
-    rgb[0] = lum * 1.0;
+    const wash = gouacheDapple(u, v, 3, 1831) * 0.06;
+    const lum = 0.96 - totalVein * 0.3 + wash;
+    rgb[0] = lum * 1.02;
     rgb[1] = lum * (0.99 - totalVein * 0.02);
-    rgb[2] = lum * (0.97 + totalVein * 0.02);
+    rgb[2] = lum * (0.94 + totalVein * 0.03);
     return {
-      height: 0.6 - totalVein * 0.14,
-      rough: 0.68 + totalVein * 0.24,
-      ao: 1.0 - totalVein * 0.18,
+      height: 0.6 - totalVein * 0.16,
+      rough: 0.7 + totalVein * 0.22,
+      ao: 1.0 - totalVein * 0.22,
     };
   });
 
-  // 16. Handmade Paper / Washi / Labels (soft fibers, subtle age spots)
-  const paper = synthesizeBundle(size, maxAniso, 1.3, (u, v, rgb) => {
+  // 19. Handmade Paper / Washi / Labels
+  const paper = synthesizeBundle(size, maxAniso, 1.4, (u, v, rgb) => {
     const fibers = fbmPeriodic(u, v, 18, 18, 4, 1901);
     const longFiber = fbmPeriodic(u, v, 4, 36, 2, 1933);
-    const spot = fbmPeriodic(u, v, 5, 5, 2, 1951);
-    const lum = 0.93 + (fibers - 0.5) * 0.08 + (longFiber - 0.5) * 0.06 - (spot > 0.72 ? (spot - 0.72) * 0.4 : 0);
-    rgb[0] = lum * 1.01;
+    const wash = gouacheDapple(u, v, 3, 1951) * 0.09;
+    const lum = 0.93 + (fibers - 0.5) * 0.08 + (longFiber - 0.5) * 0.06 + wash;
+    rgb[0] = lum * 1.02;
     rgb[1] = lum * 0.99;
-    rgb[2] = lum * 0.95;
+    rgb[2] = lum * 0.93;
     return {
       height: 0.5 + (fibers - 0.5) * 0.25 + (longFiber - 0.5) * 0.15,
-      rough: 0.88 + fibers * 0.1,
+      rough: 0.9 + fibers * 0.08,
       ao: 0.92 + fibers * 0.08,
     };
   });
 
-  // 17. Optical Glass / Crystal (extremely subtle surface undulation + light edge frosting)
-  const glass = synthesizeBundle(size, maxAniso, 0.35, (u, v, rgb) => {
+  // 20. Optical Glass / Crystal
+  const glass = synthesizeBundle(size, maxAniso, 0.32, (u, v, rgb) => {
     const wave = fbmPeriodic(u, v, 6, 6, 2, 2003);
     const smudge = fbmPeriodic(u, v, 3, 3, 2, 2029);
     rgb[0] = 1;
     rgb[1] = 1;
     rgb[2] = 1;
     return {
-      height: 0.5 + (wave - 0.5) * 0.14,
-      rough: 0.72 + (smudge - 0.5) * 0.28,
+      height: 0.5 + (wave - 0.5) * 0.12,
+      rough: 0.74 + (smudge - 0.5) * 0.24,
       ao: 1,
     };
   });
@@ -610,14 +918,19 @@ export function createPBRLibrary(renderer: THREE.WebGLRenderer, isSoftwareGl: bo
     metalBrushed,
     metalAged,
     ceramic,
+    tile,
+    paintedWood,
     fabric,
+    carpet,
     plastic,
     rubber,
     stone,
     fur,
+    furSoft,
     cheese,
     skin,
     organic,
+    foliage,
     marble,
     paper,
     glass,
@@ -643,6 +956,7 @@ export function createPBRLibrary(renderer: THREE.WebGLRenderer, isSoftwareGl: bo
 
 interface MaterialRecipe {
   family: PBRFamily;
+  painterly?: PainterlyMode;
   roughness: number;
   metalness: number;
   normalScale: number;
@@ -664,59 +978,63 @@ interface MaterialRecipe {
 function classifyMaterial(matNameRaw: string, existingRough: number, existingMetal: number): MaterialRecipe | null {
   const n = matNameRaw.toLowerCase();
 
-  // Preserve pure eyes/sparkles/emissions carefully
+  // Preserve pure sparkles & deep dark den cavity
   if (n.includes('sparkle') || n.includes('cat den darkness')) return null;
 
   if (n.includes('eye amber glow')) {
     return {
       family: 'glass',
-      roughness: 0.14,
-      metalness: 0.08,
+      painterly: 'metal',
+      roughness: 0.16,
+      metalness: 0.06,
       normalScale: 0.05,
       aoIntensity: 0,
-      envMapIntensity: 1.35,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.04,
+      envMapIntensity: 1.25,
+      clearcoat: 0.9,
+      clearcoatRoughness: 0.06,
     };
   }
   if (n.includes('eye') && !n.includes('shadow')) {
     return {
       family: 'glass',
+      painterly: 'metal',
       roughness: 0.08,
       metalness: 0.02,
       normalScale: 0.04,
       aoIntensity: 0,
-      envMapIntensity: 1.5,
+      envMapIntensity: 1.45,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.03,
+      clearcoatRoughness: 0.04,
       ior: 1.5,
     };
   }
   if (n.includes('tv black') || n.includes('window')) {
     return {
       family: 'glass',
-      roughness: 0.12,
-      metalness: 0.08,
+      painterly: 'metal',
+      roughness: 0.14,
+      metalness: 0.06,
       normalScale: 0.06,
       aoIntensity: 0.1,
-      envMapIntensity: 1.4,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.05,
+      envMapIntensity: 1.3,
+      clearcoat: 0.9,
+      clearcoatRoughness: 0.06,
       ior: 1.52,
     };
   }
   if (n.includes('glass')) {
     return {
       family: 'glass',
-      roughness: 0.08,
+      painterly: 'metal',
+      roughness: 0.1,
       metalness: 0.02,
       normalScale: 0.06,
       aoIntensity: 0.0,
-      envMapIntensity: 1.65,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.03,
+      envMapIntensity: 1.45,
+      clearcoat: 0.95,
+      clearcoatRoughness: 0.04,
       ior: 1.52,
-      transmission: 0.82,
+      transmission: 0.8,
       thickness: 0.35,
       attenuationColor: 0xe6f7ff,
       attenuationDistance: 4.5,
@@ -725,239 +1043,346 @@ function classifyMaterial(matNameRaw: string, existingRough: number, existingMet
   if (n.includes('teeth') || n.includes('tooth')) {
     return {
       family: 'ceramic',
-      roughness: 0.22,
+      painterly: 'default',
+      roughness: 0.28,
       metalness: 0.0,
       normalScale: 0.08,
       aoIntensity: 0.25,
-      envMapIntensity: 0.9,
-      clearcoat: 0.65,
-      clearcoatRoughness: 0.12,
+      envMapIntensity: 0.8,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.18,
     };
   }
+  // Nose: soft slightly damp leather, NOT shiny plastic/rubber
   if (n.includes('nose')) {
     return {
       family: 'skin',
-      roughness: 0.28,
-      metalness: 0.02,
-      normalScale: 0.42,
-      aoIntensity: 0.35,
-      envMapIntensity: 1.1,
-      clearcoat: 0.52,
-      clearcoatRoughness: 0.22,
+      painterly: 'fabric',
+      roughness: 0.56,
+      metalness: 0.0,
+      normalScale: 0.38,
+      aoIntensity: 0.34,
+      envMapIntensity: 0.72,
+      clearcoat: 0.22,
+      clearcoatRoughness: 0.36,
     };
   }
+  // Ears, paw pads, warm pink skin, mouth: soft velvety matte organic finish (zero rubber!)
   if (n.includes('paw') || n.includes('pad') || n.includes('warm pink') || n.includes('mouth')) {
     return {
       family: 'skin',
-      roughness: 0.62,
+      painterly: 'fur',
+      roughness: 0.86,
       metalness: 0.0,
-      normalScale: 0.32,
-      aoIntensity: 0.35,
-      envMapIntensity: 0.75,
+      normalScale: 0.28,
+      aoIntensity: 0.32,
+      envMapIntensity: 0.48,
+      sheen: 0.45,
+      sheenRoughness: 0.72,
+      sheenColor: 0xffe4da,
     };
   }
+  // Mouse / Cat Fur: plush non-striped velvet coat, soft sheen, zero rubber/wood-carved look!
   if (n.includes('fur') || n.includes('ear shadow') || n.includes('hair') || n.includes('coat')) {
+    const isSoftCream = n.includes('cream') || n.includes('cheek') || n.includes('belly') || n.includes('chest') || n.includes('muzzle');
     return {
-      family: 'fur',
-      roughness: 0.88,
+      family: isSoftCream ? 'furSoft' : 'fur',
+      painterly: 'fur',
+      roughness: 0.95,
       metalness: 0.0,
-      normalScale: 0.12,
-      aoIntensity: 0.12,
-      envMapIntensity: 0.72,
-      sheen: 0.65,
-      sheenRoughness: 0.68,
-      sheenColor: 0xfff4e6,
+      normalScale: isSoftCream ? 0.1 : 0.16,
+      aoIntensity: isSoftCream ? 0.12 : 0.18,
+      envMapIntensity: 0.44,
+      sheen: isSoftCream ? 0.72 : 0.64,
+      sheenRoughness: 0.78,
+      sheenColor: 0xfbf5ee,
     };
   }
   if (n.includes('cheese')) {
     return {
       family: 'cheese',
-      roughness: 0.5,
+      painterly: 'default',
+      roughness: 0.62,
       metalness: 0.0,
-      normalScale: 0.78,
-      aoIntensity: 0.45,
-      envMapIntensity: 0.88,
-      clearcoat: 0.2,
-      clearcoatRoughness: 0.34,
-      sheen: 0.36,
-      sheenRoughness: 0.7,
-      sheenColor: 0xffe48a,
+      normalScale: 0.82,
+      aoIntensity: 0.48,
+      envMapIntensity: 0.72,
+      clearcoat: 0.08,
+      clearcoatRoughness: 0.42,
+      sheen: 0.42,
+      sheenRoughness: 0.68,
+      sheenColor: 0xffe17d,
     };
   }
   if (n.includes('cork')) {
     return {
       family: 'cork',
-      roughness: 0.9,
+      painterly: 'default',
+      roughness: 0.92,
       metalness: 0.0,
       normalScale: 0.95,
-      aoIntensity: 0.55,
-      envMapIntensity: 0.55,
+      aoIntensity: 0.58,
+      envMapIntensity: 0.46,
     };
   }
   if (n.includes('dark walnut') || n.includes('charcoal wood')) {
     return {
       family: 'woodDark',
-      roughness: 0.52,
+      painterly: 'default',
+      roughness: 0.66,
       metalness: 0.02,
-      normalScale: 0.65,
-      aoIntensity: 0.42,
-      envMapIntensity: 0.78,
-      clearcoat: 0.14,
-      clearcoatRoughness: 0.38,
+      normalScale: 0.72,
+      aoIntensity: 0.48,
+      envMapIntensity: 0.62,
+      clearcoat: 0.05,
+      clearcoatRoughness: 0.45,
+    };
+  }
+  if (n.includes('warm oak floor') || n.includes('floor')) {
+    return {
+      family: 'wood',
+      painterly: 'default',
+      roughness: 0.58,
+      metalness: 0.02,
+      normalScale: 0.66,
+      aoIntensity: 0.46,
+      envMapIntensity: 0.66,
+      clearcoat: 0.08,
+      clearcoatRoughness: 0.36,
+    };
+  }
+  if (n.includes('honey oak')) {
+    return {
+      family: 'woodDark',
+      painterly: 'default',
+      roughness: 0.62,
+      metalness: 0.02,
+      normalScale: 0.76,
+      aoIntensity: 0.48,
+      envMapIntensity: 0.62,
+      clearcoat: 0.06,
+      clearcoatRoughness: 0.42,
     };
   }
   if (n.includes('oak') || n.includes('butcher block') || n.includes('cutting board') || n.includes('maple') || n.includes('wood')) {
     return {
       family: 'wood',
-      roughness: n.includes('cutting') ? 0.66 : 0.54,
+      painterly: 'default',
+      roughness: n.includes('cutting') ? 0.76 : 0.66,
       metalness: 0.02,
-      normalScale: 0.62,
+      normalScale: 0.7,
       aoIntensity: 0.44,
-      envMapIntensity: 0.78,
-      clearcoat: n.includes('cutting') ? 0.04 : 0.12,
-      clearcoatRoughness: 0.36,
+      envMapIntensity: 0.6,
+      clearcoat: 0.04,
+      clearcoatRoughness: 0.44,
     };
   }
   if (n.includes('brass') || n.includes('copper') || n.includes('aged') || n.includes('dark steel') || n.includes('cookware')) {
     return {
       family: 'metalAged',
-      roughness: Math.min(0.46, Math.max(0.24, existingRough + 0.04)),
-      metalness: Math.max(0.76, existingMetal),
-      normalScale: 0.55,
-      aoIntensity: 0.42,
-      envMapIntensity: 1.38,
-      anisotropy: 0.42,
+      painterly: 'metal',
+      roughness: Math.min(0.48, Math.max(0.28, existingRough + 0.08)),
+      metalness: Math.max(0.74, existingMetal),
+      normalScale: 0.58,
+      aoIntensity: 0.44,
+      envMapIntensity: 1.24,
+      anisotropy: 0.4,
     };
   }
   if (n.includes('stainless') || n.includes('polished steel') || n.includes('steel') || n.includes('chrome') || n.includes('metal')) {
     return {
       family: 'metalBrushed',
-      roughness: n.includes('polished') ? 0.18 : 0.28,
-      metalness: Math.max(0.86, existingMetal),
-      normalScale: 0.45,
-      aoIntensity: 0.28,
-      envMapIntensity: 1.48,
-      anisotropy: 0.72,
+      painterly: 'metal',
+      roughness: n.includes('polished') ? 0.24 : 0.34,
+      metalness: Math.max(0.82, existingMetal),
+      normalScale: 0.46,
+      aoIntensity: 0.32,
+      envMapIntensity: 1.32,
+      anisotropy: 0.65,
     };
   }
-  if (n.includes('ceramic') || n.includes('porcelain') || n.includes('tile')) {
+  if (n.includes('tile') || n.includes('backsplash')) {
+    return {
+      family: 'tile',
+      painterly: 'tile',
+      roughness: 0.42,
+      metalness: 0.02,
+      normalScale: 0.58,
+      aoIntensity: 0.44,
+      envMapIntensity: 0.82,
+      clearcoat: 0.32,
+      clearcoatRoughness: 0.24,
+    };
+  }
+  if (n.includes('ceramic') || n.includes('porcelain')) {
     return {
       family: 'ceramic',
-      roughness: 0.24,
+      painterly: 'default',
+      roughness: 0.36,
       metalness: 0.02,
-      normalScale: 0.32,
-      aoIntensity: 0.28,
-      envMapIntensity: 1.05,
-      clearcoat: 0.85,
-      clearcoatRoughness: 0.1,
+      normalScale: 0.36,
+      aoIntensity: 0.32,
+      envMapIntensity: 0.86,
+      clearcoat: 0.48,
+      clearcoatRoughness: 0.18,
     };
   }
-  if (n.includes('fabric') || n.includes('rug') || n.includes('cushion') || n.includes('runner') || n.includes('sack') || n.includes('piping') || n.includes('sofa')) {
+  if (n.includes('rug') || n.includes('runner') || n.includes('carpet') || n.includes('race lane')) {
+    return {
+      family: 'carpet',
+      painterly: 'fabric',
+      roughness: 0.96,
+      metalness: 0.0,
+      normalScale: 0.56,
+      aoIntensity: 0.42,
+      envMapIntensity: 0.36,
+      sheen: 0.58,
+      sheenRoughness: 0.82,
+      sheenColor: 0xf7f1e8,
+    };
+  }
+  if (n.includes('fabric') || n.includes('cushion') || n.includes('sack') || n.includes('piping') || n.includes('sofa')) {
     return {
       family: 'fabric',
-      roughness: 0.94,
+      painterly: 'fabric',
+      roughness: 0.95,
       metalness: 0.0,
-      normalScale: 0.92,
-      aoIntensity: 0.62,
-      envMapIntensity: 0.52,
-      sheen: 0.68,
-      sheenRoughness: 0.74,
-      sheenColor: 0xfff8f0,
+      normalScale: 0.52,
+      aoIntensity: 0.4,
+      envMapIntensity: 0.38,
+      sheen: 0.64,
+      sheenRoughness: 0.78,
+      sheenColor: 0xf8f3ec,
     };
   }
   if (n.includes('rubber')) {
     return {
       family: 'rubber',
-      roughness: 0.84,
+      painterly: 'default',
+      roughness: 0.88,
       metalness: 0.0,
       normalScale: 0.58,
-      aoIntensity: 0.35,
-      envMapIntensity: 0.55,
+      aoIntensity: 0.36,
+      envMapIntensity: 0.45,
     };
   }
   if (n.includes('terracotta') || n.includes('stone') || n.includes('concrete') || n.includes('brick')) {
     return {
       family: 'stone',
-      roughness: n.includes('terracotta') ? 0.74 : 0.82,
+      painterly: 'default',
+      roughness: n.includes('terracotta') ? 0.78 : 0.86,
       metalness: 0.0,
-      normalScale: 0.78,
-      aoIntensity: 0.5,
-      envMapIntensity: 0.62,
+      normalScale: 0.82,
+      aoIntensity: 0.54,
+      envMapIntensity: 0.52,
     };
   }
-  if (n.includes('tomato') || n.includes('carrot') || n.includes('lemon') || n.includes('herb') || n.includes('plant') || n.includes('leaves')) {
+  // Herbs & plant leaves get veined foliage texture + fresh natural botanical green
+  if (n.includes('herb') || n.includes('plant') || n.includes('leaves') || n.includes('leaf')) {
+    return {
+      family: 'foliage',
+      painterly: 'foliage',
+      roughness: 0.72,
+      metalness: 0.0,
+      normalScale: 0.54,
+      aoIntensity: 0.36,
+      envMapIntensity: 0.54,
+      sheen: 0.28,
+      sheenRoughness: 0.74,
+      sheenColor: 0xaad97a,
+    };
+  }
+  if (n.includes('tomato') || n.includes('carrot') || n.includes('lemon') || n.includes('fruit') || n.includes('veg')) {
     const isTomato = n.includes('tomato');
     return {
       family: 'organic',
-      roughness: isTomato || n.includes('lemon') ? 0.3 : 0.62,
+      painterly: 'default',
+      roughness: isTomato ? 0.44 : 0.56,
       metalness: 0.0,
-      normalScale: 0.38,
-      aoIntensity: 0.32,
-      envMapIntensity: 0.9,
-      clearcoat: isTomato ? 0.58 : n.includes('lemon') ? 0.25 : 0.0,
-      clearcoatRoughness: 0.22,
-      sheen: isTomato ? 0.3 : undefined,
+      normalScale: 0.46,
+      aoIntensity: 0.36,
+      envMapIntensity: 0.72,
+      clearcoat: isTomato ? 0.28 : 0.12,
+      clearcoatRoughness: 0.28,
+      sheen: isTomato ? 0.28 : undefined,
       sheenRoughness: isTomato ? 0.65 : undefined,
-      sheenColor: isTomato ? 0xff8f6e : undefined,
+      sheenColor: isTomato ? 0xff9a76 : undefined,
     };
   }
   if (n.includes('paper') || n.includes('label') || n.includes('book')) {
     return {
       family: 'paper',
-      roughness: 0.86,
+      painterly: 'default',
+      roughness: 0.9,
       metalness: 0.0,
-      normalScale: 0.42,
-      aoIntensity: 0.3,
-      envMapIntensity: 0.52,
+      normalScale: 0.46,
+      aoIntensity: 0.34,
+      envMapIntensity: 0.44,
     };
   }
-  if (n.includes('toy') || n.includes('cabinet') || n.includes('trim') || n.includes('painted') || n.includes('ivory') || n.includes('sage')) {
+  // Cabinets, walls, trim, warm ivory & kitchen sage -> matte hand-painted gouache wood/plaster!
+  if (n.includes('cabinet') || n.includes('trim') || n.includes('painted') || n.includes('ivory') || n.includes('sage') || n.includes('cream')) {
+    return {
+      family: 'paintedWood',
+      painterly: 'default',
+      roughness: 0.78,
+      metalness: 0.0,
+      normalScale: 0.42,
+      aoIntensity: 0.38,
+      envMapIntensity: 0.56,
+    };
+  }
+  if (n.includes('toy')) {
     return {
       family: 'plastic',
-      roughness: n.includes('toy') ? 0.36 : 0.48,
-      metalness: 0.02,
-      normalScale: 0.28,
-      aoIntensity: 0.28,
-      envMapIntensity: 0.88,
-      clearcoat: n.includes('toy') ? 0.42 : 0.16,
-      clearcoatRoughness: 0.26,
+      painterly: 'default',
+      roughness: 0.54,
+      metalness: 0.0,
+      normalScale: 0.34,
+      aoIntensity: 0.3,
+      envMapIntensity: 0.68,
+      clearcoat: 0.18,
+      clearcoatRoughness: 0.32,
     };
   }
 
-  // Generic physical fallback based on existing PBR scalars
+  // Generic physical fallback
   if (existingMetal > 0.45) {
     return {
       family: 'metalBrushed',
-      roughness: Math.max(0.22, existingRough),
+      painterly: 'metal',
+      roughness: Math.max(0.26, existingRough),
       metalness: existingMetal,
-      normalScale: 0.4,
-      aoIntensity: 0.25,
-      envMapIntensity: 1.3,
+      normalScale: 0.44,
+      aoIntensity: 0.28,
+      envMapIntensity: 1.18,
     };
   }
   if (existingRough < 0.3) {
     return {
       family: 'ceramic',
-      roughness: Math.max(0.18, existingRough),
+      painterly: 'default',
+      roughness: Math.max(0.28, existingRough),
       metalness: existingMetal,
-      normalScale: 0.25,
-      aoIntensity: 0.22,
-      envMapIntensity: 1.0,
-      clearcoat: 0.5,
-      clearcoatRoughness: 0.14,
+      normalScale: 0.3,
+      aoIntensity: 0.28,
+      envMapIntensity: 0.85,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.2,
     };
   }
   return {
-    family: 'plastic',
-    roughness: Math.min(0.82, Math.max(0.42, existingRough)),
+    family: 'paintedWood',
+    painterly: 'default',
+    roughness: Math.min(0.88, Math.max(0.58, existingRough)),
     metalness: existingMetal,
-    normalScale: 0.25,
-    aoIntensity: 0.24,
-    envMapIntensity: 0.78,
+    normalScale: 0.36,
+    aoIntensity: 0.32,
+    envMapIntensity: 0.56,
   };
 }
 
-/** Applies a PBRRecipe to a single cloned/new MeshStandardMaterial or MeshPhysicalMaterial */
+/** Applies a PBRRecipe + hand-painted film shader patch to a MeshStandardMaterial or MeshPhysicalMaterial */
 export function buildUpgradedMaterial(
   source: THREE.Material,
   pbr: PBRLibrary,
@@ -968,6 +1393,7 @@ export function buildUpgradedMaterial(
   }
   // Never overwrite an existing authored texture map
   if (source.map && !forcedRecipe) {
+    applyPainterlyShading(source, 'default');
     return source;
   }
 
@@ -978,12 +1404,13 @@ export function buildUpgradedMaterial(
 
   const recipe: MaterialRecipe = {
     ...(auto ?? {
-      family: 'plastic' as PBRFamily,
+      family: 'paintedWood' as PBRFamily,
+      painterly: 'default' as PainterlyMode,
       roughness: source.roughness,
       metalness: source.metalness,
-      normalScale: 0.3,
-      aoIntensity: 0.3,
-      envMapIntensity: 0.85,
+      normalScale: 0.34,
+      aoIntensity: 0.32,
+      envMapIntensity: 0.62,
     }),
     ...forcedRecipe,
   };
@@ -1048,17 +1475,19 @@ export function buildUpgradedMaterial(
     }
   }
 
+  // Apply warm animated-film shader patch (zero extra draw calls, shared compiled program!)
+  applyPainterlyShading(mat, recipe.painterly ?? 'default');
+
   return mat;
 }
 
 /**
  * Traverses an imported GLB hierarchy and upgrades every untextured flat material
- * into a rich PBR material with detail albedo, tangent-space normal, roughness,
- * and cavity AO maps. Strictly preserves geometry, UVs, bones, names, transforms,
- * hierarchy, and animations!
+ * into a rich hand-painted PBR material with detail albedo, tangent-space normal,
+ * roughness, cavity AO maps, and warm/cool animated-film shading.
  *
- * Uses a per-call cache keyed by original material UUID so shared materials stay batched
- * for optimal mobile draw-call performance.
+ * Also generates lightweight box-projected UVs for any no-UV meshes so nothing stays flat!
+ * Strictly preserves geometry silhouettes, bones, names, transforms, hierarchy, and animations.
  */
 export function enhanceGLBMaterials(
   root: THREE.Object3D,
@@ -1075,7 +1504,12 @@ export function enhanceGLBMaterials(
     if (!(obj as THREE.Mesh).isMesh) return;
     const mesh = obj as THREE.Mesh;
     const geom = mesh.geometry;
-    if (!geom || !geom.attributes.uv) return;
+    if (!geom) return;
+
+    // Ensure untextured no-UV meshes (e.g., MouseLivingCourse track/piping) receive clean UVs
+    if (!geom.attributes.uv) {
+      ensureBoxProjectedUVs(geom, 3.2, false);
+    }
 
     const upgradeOne = (src: THREE.Material): THREE.Material => {
       const override = options?.overrideForMaterial?.(src);
