@@ -100,6 +100,12 @@ const INITIAL_HUD: HudSnapshot = {
   stageId: 'kitchen',
   stageNameJa: STAGE_CONFIGS.kitchen.nameJa,
   boostActive: false,
+  cheeseGaugeCount: 0,
+  cheeseGaugeMax: 3,
+  cheeseBoostActive: false,
+  cheeseBoostRemainingSec: 0,
+  cheeseBoostDurationSec: 4.0,
+  isSecretBoss: false,
   livingCourseReady: false,
   kitchen2CourseReady: false,
   collectedGoldenCoin: false,
@@ -199,6 +205,7 @@ export default function App() {
   };
   const handleHoldDir = (dir: -1 | 0 | 1) => engineRef.current?.setHoldDir(dir);
   const handleJump = () => engineRef.current?.jump();
+  const handleActivateCheeseBoost = () => engineRef.current?.activateCheeseBoost();
   const handleMute = () => engineRef.current?.toggleMute();
   const handleSelectGraphicsPreset = (preset: GraphicsPreset) =>
     engineRef.current?.setGraphicsPreset(preset);
@@ -374,6 +381,7 @@ export default function App() {
             hud={hud}
             onHoldDir={handleHoldDir}
             onJump={handleJump}
+            onActivateCheeseBoost={handleActivateCheeseBoost}
             onToggleMute={handleMute}
             onOpenModels={() => setModelsOpen(true)}
             onOpenGraphics={() => setGraphicsOpen(true)}
@@ -385,14 +393,16 @@ export default function App() {
         <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/55 p-5">
           <div className="w-full max-w-sm rounded-3xl bg-[#241814] border border-[#ff6b4a]/45 p-6 text-center shadow-2xl">
             <h2 className="font-display text-4xl font-bold text-[#ff7b5f]">
-              食べられた…
+              {hud.isSecretBoss ? '呑み込まれた…' : '食べられた…'}
             </h2>
             <p className="mt-2 text-sm text-[#e8d4be]">
-              {hud.stageId === 'jungle'
-                ? '巨大なトラに食べられてしまった！'
-                : hud.stageId === 'oldhouse'
-                  ? '妖怪・化け猫に食べられてしまった！'
-                  : '巨大な黒猫に食べられてしまった！'}
+              {hud.isSecretBoss
+                ? 'シークレットボス「仮面の大鬼」に呑み込まれてしまった！'
+                : hud.stageId === 'jungle'
+                  ? '巨大なトラに食べられてしまった！'
+                  : hud.stageId === 'oldhouse'
+                    ? '妖怪・化け猫に食べられてしまった！'
+                    : '巨大な黒猫に食べられてしまった！'}
             </p>
 
             <div className="mt-5 grid grid-cols-2 gap-3 text-sm border-y border-white/10 py-4">

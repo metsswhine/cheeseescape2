@@ -14,6 +14,211 @@ import { applyPainterlyShading, enhanceGLBMaterials, type PBRLibrary } from './p
 import type { CheeseAttachConfig, MouseProfile } from './types';
 
 export type MouseAnimState = 'idle' | 'run' | 'jump' | 'carry' | 'celebrate';
+export type WardrobePose = 'wave' | 'cheer' | 'shy' | 'cool' | 'spin' | 'hop';
+
+let _sharedBlushTex: THREE.CanvasTexture | null = null;
+function getSharedCheekBlushTexture(): THREE.CanvasTexture {
+  if (_sharedBlushTex) return _sharedBlushTex;
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d')!;
+  const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  g.addColorStop(0.0, 'rgba(246, 134, 130, 0.78)');
+  g.addColorStop(0.45, 'rgba(246, 148, 142, 0.38)');
+  g.addColorStop(1.0, 'rgba(246, 148, 142, 0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  _sharedBlushTex = tex;
+  return tex;
+}
+
+const _eyeIrisTexCache = new Map<string, THREE.CanvasTexture>();
+function getSharedEyeIrisTexture(irisHex: string, lowerGlowHex: string): THREE.CanvasTexture {
+  const key = `${irisHex}_${lowerGlowHex}`;
+  const hit = _eyeIrisTexCache.get(key);
+  if (hit) return hit;
+
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, 128, 128);
+
+  // Soft outer limbal ring & warm-espresso iris base
+  const baseGrad = ctx.createRadialGradient(64, 64, 8, 64, 64, 60);
+  baseGrad.addColorStop(0.0, '#140c0a');
+  baseGrad.addColorStop(0.46, '#1f1210');
+  baseGrad.addColorStop(0.76, irisHex);
+  baseGrad.addColorStop(0.95, '#1b0f0d');
+  baseGrad.addColorStop(1.0, 'rgba(27, 15, 13, 0.0)');
+  ctx.fillStyle = baseGrad;
+  ctx.beginPath();
+  ctx.arc(64, 64, 60, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Warm luminous lower-iris crescent bounce (gives soulful anime depth!)
+  const crescentGrad = ctx.createRadialGradient(64, 86, 4, 64, 84, 34);
+  crescentGrad.addColorStop(0.0, lowerGlowHex);
+  crescentGrad.addColorStop(0.55, `${lowerGlowHex}88`);
+  crescentGrad.addColorStop(1.0, `${lowerGlowHex}00`);
+  ctx.fillStyle = crescentGrad;
+  ctx.beginPath();
+  ctx.ellipse(64, 88, 34, 21, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Deep central pupil for expressive focus
+  ctx.fillStyle = '#0e0707';
+  ctx.beginPath();
+  ctx.ellipse(64, 59, 25, 28, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Primary angled upper window catchlight
+  ctx.fillStyle = 'rgba(255, 253, 248, 0.96)';
+  ctx.beginPath();
+  ctx.ellipse(47, 43, 14, 10.5, -0.45, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Secondary tiny jewel catchlight (lower right)
+  ctx.fillStyle = 'rgba(255, 248, 232, 0.88)';
+  ctx.beginPath();
+  ctx.arc(82, 79, 5.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Delicate third micro-glint
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+  ctx.beginPath();
+  ctx.arc(61, 31, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  _eyeIrisTexCache.set(key, tex);
+  return tex;
+}
+
+let _sharedTailTex: THREE.CanvasTexture | null = null;
+function getSharedTailGradientTexture(): THREE.CanvasTexture {
+  if (_sharedTailTex) return _sharedTailTex;
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  const g = ctx.createLinearGradient(0, 0, 0, 128);
+  g.addColorStop(0.0, '#efd0cc');
+  g.addColorStop(0.45, '#e8b6b4');
+  g.addColorStop(1.0, '#d89c9e');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 128);
+  // Subtle organic skin warmth rings (barely perceptible so it feels alive, never striped!)
+  ctx.strokeStyle = 'rgba(255, 232, 228, 0.14)';
+  ctx.lineWidth = 2;
+  for (let y = 8; y < 124; y += 10) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(64, y);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  _sharedTailTex = tex;
+  return tex;
+}
+
+interface MousePersonalityStyle {
+  coatHex: number;
+  bellyHex: number;
+  earInnerHex: number;
+  earShadowHex: number;
+  irisHex: string;
+  irisGlowHex: string;
+  bodyScale: readonly [number, number, number];
+  earRollOut: number;
+  earPitchBack: number;
+  earBobMult: number;
+  blinkPeriod: number;
+  blinkPhase: number;
+  tailWagMult: number;
+  whiskerSpread: number;
+  lashTilt: number;
+}
+
+const MOUSE_PERSONALITIES: Record<string, MousePersonalityStyle> = {
+  gray: {
+    coatHex: 0x8e99ad,
+    bellyHex: 0xf6eedf,
+    earInnerHex: 0xf2a4ab,
+    earShadowHex: 0x8e6b74,
+    irisHex: '#4f3023',
+    irisGlowHex: '#c98856',
+    bodyScale: [1.0, 1.0, 1.0],
+    earRollOut: 0.0,
+    earPitchBack: 0.0,
+    earBobMult: 1.0,
+    blinkPeriod: 3.7,
+    blinkPhase: 0.4,
+    tailWagMult: 1.0,
+    whiskerSpread: 1.0,
+    lashTilt: 0.04,
+  },
+  cream: {
+    coatHex: 0xf0d2a2,
+    bellyHex: 0xfff8e8,
+    earInnerHex: 0xf4aca6,
+    earShadowHex: 0xb08474,
+    irisHex: '#5c3c22',
+    irisGlowHex: '#e0a95c',
+    bodyScale: [1.045, 0.975, 1.03],
+    earRollOut: 0.13,
+    earPitchBack: 0.09,
+    earBobMult: 1.15,
+    blinkPeriod: 4.5,
+    blinkPhase: 1.7,
+    tailWagMult: 0.85,
+    whiskerSpread: 1.06,
+    lashTilt: -0.05,
+  },
+  brown: {
+    coatHex: 0xa3643c,
+    bellyHex: 0xf4dfc0,
+    earInnerHex: 0xee9c9a,
+    earShadowHex: 0x7c4f4c,
+    irisHex: '#592d19',
+    irisGlowHex: '#e3904c',
+    bodyScale: [0.97, 1.03, 1.02],
+    earRollOut: -0.05,
+    earPitchBack: -0.1,
+    earBobMult: 0.92,
+    blinkPeriod: 3.2,
+    blinkPhase: 2.6,
+    tailWagMult: 1.18,
+    whiskerSpread: 0.96,
+    lashTilt: 0.11,
+  },
+  white: {
+    coatHex: 0xf7f3ed,
+    bellyHex: 0xfff9f3,
+    earInnerHex: 0xf6adb8,
+    earShadowHex: 0xc29aa6,
+    irisHex: '#462a2e',
+    irisGlowHex: '#dc8f98',
+    bodyScale: [0.96, 0.985, 0.96],
+    earRollOut: -0.09,
+    earPitchBack: 0.04,
+    earBobMult: 1.08,
+    blinkPeriod: 2.9,
+    blinkPhase: 0.9,
+    tailWagMult: 1.08,
+    whiskerSpread: 0.94,
+    lashTilt: -0.09,
+  },
+};
+
+// Reusable scratch math objects (zero GC allocations inside update loop!)
+const _tmpEuler = new THREE.Euler();
+const _tmpQuat = new THREE.Quaternion();
 
 interface ProceduralLimbRig {
   bodyGroup: THREE.Group;
@@ -65,13 +270,31 @@ export class MouseCharacter {
   private shoeRAnchor: THREE.Group | null = null;
   private equippedCostume: EquippedCostume = { ...EMPTY_EQUIPPED };
 
-  // GLB arm bone overrides so CarryCheese properly raises both arms overhead to cradle the cheese
+  // GLB bone overrides & secondary motion pivots
   private leftArmBone: THREE.Bone | null = null;
   private rightArmBone: THREE.Bone | null = null;
+  private leftEarBone: THREE.Bone | null = null;
+  private rightEarBone: THREE.Bone | null = null;
+  private headBoneRef: THREE.Bone | null = null;
+  private bodyBoneRef: THREE.Bone | null = null;
   private carryArmLQuat: THREE.Quaternion | null = null;
   private carryArmRQuat: THREE.Quaternion | null = null;
   // Cute curled replacement tail pivot (replaces creepy long tubular GLB tail)
   private glbTailPivot: THREE.Group | null = null;
+  // Blinking upper eyelids (smooth natural blinks staggered per mouse)
+  private eyelidMeshes: THREE.Mesh[] = [];
+  private personality: MousePersonalityStyle;
+  // Secondary motion spring states
+  private wasGrounded = true;
+  private lastVy = 0;
+  private squashY = 1.0;
+  private squashVel = 0;
+  private smoothLean = 0;
+  private earLagX = 0;
+  private earLagZ = 0;
+  private tailYaw = 0;
+  private tailPitch = 0;
+  private lifeTime = 0;
 
   // Dynamic runner state
   public laneIndex = 1;
@@ -112,6 +335,7 @@ export class MouseCharacter {
   ) {
     this.profile = profile;
     this.pbr = pbr;
+    this.personality = MOUSE_PERSONALITIES[profile.id] ?? MOUSE_PERSONALITIES.gray;
     this.root = new THREE.Group();
     this.root.name = `mouse_${profile.id}`;
 
@@ -123,14 +347,15 @@ export class MouseCharacter {
     this.cheeseAnchor.name = `cheese_anchor_${profile.id}`;
     this.root.add(this.cheeseAnchor);
 
-    // Grounded soft contact shadow
-    const shadowGeo = new THREE.PlaneGeometry(1.9, 1.9);
+    // Grounded soft contact shadow (keeps every mouse firmly anchored on wood & tile)
+    const shadowGeo = new THREE.PlaneGeometry(2.05, 2.05);
     shadowGeo.rotateX(-Math.PI / 2);
     const shadowMat = new THREE.MeshBasicMaterial({
       map: contactShadowTex,
+      color: 0x24171a,
       transparent: true,
       depthWrite: false,
-      opacity: 0.52,
+      opacity: 0.64,
     });
     this.shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
     this.shadowMesh.position.y = 0.03;
@@ -213,12 +438,18 @@ export class MouseCharacter {
         return;
       }
       if ((obj as THREE.Bone).isBone) {
-        if (obj.name === 'Head') headBone = obj;
-        else if (obj.name === 'Body') bodyBone = obj;
-        else if (obj.name === 'LeftLeg') leftLegBone = obj;
+        if (obj.name === 'Head') {
+          headBone = obj;
+          this.headBoneRef = obj as THREE.Bone;
+        } else if (obj.name === 'Body') {
+          bodyBone = obj;
+          this.bodyBoneRef = obj as THREE.Bone;
+        } else if (obj.name === 'LeftLeg') leftLegBone = obj;
         else if (obj.name === 'RightLeg') rightLegBone = obj;
         else if (obj.name === 'LeftArm') this.leftArmBone = obj as THREE.Bone;
         else if (obj.name === 'RightArm') this.rightArmBone = obj as THREE.Bone;
+        else if (obj.name === 'LeftEar') this.leftEarBone = obj as THREE.Bone;
+        else if (obj.name === 'RightEar') this.rightEarBone = obj as THREE.Bone;
       }
       if ((obj as THREE.Mesh).isMesh) {
         const mesh = obj as THREE.Mesh;
@@ -228,13 +459,14 @@ export class MouseCharacter {
           this.smileMeshes.push(mesh);
         }
         if (mesh.name.includes('Eye Sparkle') || mesh.name.includes('Eye_Sparkle')) {
-          this.eyeSparkleMeshes.push(mesh);
+          // Hide old oversized single sparkle sphere so our multi-layered painted iris + dual catchlights shine cleanly!
+          mesh.visible = false;
         }
         if (mesh.material) {
           const adaptMat = (m: THREE.Material): THREE.Material => {
             const matName = (m.name || '').toLowerCase();
             const bucket = this.pbr ? getFurRegionBucket(lowerName, matName) : null;
-            const cacheKey = `${m.uuid}:${bucket ?? 'base'}:${this.profile.isPlayer ? 'p' : 'ai'}`;
+            const cacheKey = `${m.uuid}:${bucket ?? 'base'}:${this.profile.id}`;
             const hit = regionMatCache.get(cacheKey);
             if (hit) return hit;
 
@@ -242,13 +474,18 @@ export class MouseCharacter {
             const shouldPreserve = preserveKeywords.some((k) => matName.includes(k));
             const isFur = furKeywords.some((k) => matName.includes(k));
 
-            if (!this.profile.isPlayer && !shouldPreserve && (isFur || matName === '') && 'color' in c && c.color instanceof THREE.Color) {
-              c.color.copy(tintColor);
+            if (!shouldPreserve && isFur && 'color' in c && c.color instanceof THREE.Color) {
               if (matName.includes('cream gray')) {
-                c.color.lerp(new THREE.Color(0xfff1d6), 0.38);
+                c.color.setHex(this.personality.bellyHex);
               } else if (matName.includes('ear shadow')) {
-                c.color.multiplyScalar(0.72);
+                c.color.setHex(this.personality.earShadowHex);
+              } else if (this.profile.isPlayer) {
+                c.color.setHex(this.personality.coatHex);
+              } else {
+                c.color.copy(tintColor).lerp(new THREE.Color(this.personality.coatHex), 0.55);
               }
+            } else if (!this.profile.isPlayer && !shouldPreserve && matName === '' && 'color' in c && c.color instanceof THREE.Color) {
+              c.color.copy(tintColor);
             }
 
             if (this.pbr && bucket && c instanceof THREE.MeshStandardMaterial) {
@@ -259,57 +496,108 @@ export class MouseCharacter {
                 c.normalMap = softBundle.normalMap;
                 c.roughnessMap = softBundle.roughnessMap;
                 c.aoMap = softBundle.aoMap;
-                c.aoMapIntensity = 0.09;
-                c.normalScale.set(0.075, 0.075);
+                c.aoMapIntensity = 0.05;
+                c.normalScale.set(0.05, 0.05);
                 c.roughness = 0.96;
                 if (c instanceof THREE.MeshPhysicalMaterial) {
-                  c.sheen = 0.72;
-                  c.sheenRoughness = 0.8;
+                  c.sheen = 0.64;
+                  c.sheenRoughness = 0.84;
                 }
               } else if (bucket === 'softCream') {
                 c.map = softBundle.map;
                 c.normalMap = softBundle.normalMap;
                 c.roughnessMap = softBundle.roughnessMap;
                 c.aoMap = softBundle.aoMap;
-                c.aoMapIntensity = 0.11;
-                c.normalScale.set(0.1, 0.1);
+                c.aoMapIntensity = 0.06;
+                c.normalScale.set(0.065, 0.065);
                 c.roughness = 0.96;
                 if (c instanceof THREE.MeshPhysicalMaterial) {
-                  c.sheen = 0.78;
-                  c.sheenRoughness = 0.76;
+                  c.sheen = 0.72;
+                  c.sheenRoughness = 0.78;
                 }
               } else if (bucket === 'body') {
                 c.map = bodyBundle.map;
                 c.normalMap = bodyBundle.normalMap;
                 c.roughnessMap = bodyBundle.roughnessMap;
                 c.aoMap = bodyBundle.aoMap;
-                c.aoMapIntensity = 0.17;
-                c.normalScale.set(0.165, 0.165);
-                c.roughness = 0.95;
+                c.aoMapIntensity = 0.1;
+                c.normalScale.set(0.11, 0.11);
+                c.roughness = 0.96;
                 if (c instanceof THREE.MeshPhysicalMaterial) {
-                  c.sheen = 0.68;
-                  c.sheenRoughness = 0.74;
+                  c.sheen = 0.58;
+                  c.sheenRoughness = 0.8;
                 }
               } else {
-                // head & limbs: smooth medium velvet down
-                c.map = bodyBundle.map;
-                c.normalMap = bodyBundle.normalMap;
-                c.roughnessMap = bodyBundle.roughnessMap;
-                c.aoMap = bodyBundle.aoMap;
-                c.aoMapIntensity = 0.13;
-                c.normalScale.set(0.125, 0.125);
-                c.roughness = 0.95;
+                // head & limbs: shorter velvety fur so eyes/cheeks/smile read crisply!
+                c.map = softBundle.map;
+                c.normalMap = softBundle.normalMap;
+                c.roughnessMap = softBundle.roughnessMap;
+                c.aoMap = softBundle.aoMap;
+                c.aoMapIntensity = 0.065;
+                c.normalScale.set(0.06, 0.06);
+                c.roughness = 0.96;
                 if (c instanceof THREE.MeshPhysicalMaterial) {
-                  c.sheen = 0.66;
-                  c.sheenRoughness = 0.78;
+                  c.sheen = 0.56;
+                  c.sheenRoughness = 0.82;
                 }
               }
-              c.userData = { ...m.userData, pbrFamily: bucket === 'ear' || bucket === 'softCream' ? 'furSoft' : 'fur' };
+              c.userData = { ...m.userData, pbrFamily: bucket === 'body' ? 'fur' : 'furSoft' };
             }
 
-            if (c instanceof THREE.MeshPhysicalMaterial && isFur && !shouldPreserve && !this.profile.isPlayer) {
-              c.sheenColor.copy(c.color).lerp(new THREE.Color(0xfbf4ea), 0.45);
+            if (c instanceof THREE.MeshPhysicalMaterial && isFur && !shouldPreserve) {
+              c.sheenColor.copy(c.color).lerp(new THREE.Color(0xfff4e4), 0.48);
             }
+
+            // Expressive theatrical animated-character face, ear & paw polish!
+            if (matName.includes('sparkle')) {
+              const sMat = new THREE.MeshBasicMaterial({ color: 0xfffdf8 });
+              regionMatCache.set(cacheKey, sMat);
+              return sMat;
+            }
+            if (matName.includes('deep brown eyes') && c instanceof THREE.MeshPhysicalMaterial) {
+              c.color.setHex(0x211210);
+              c.roughness = 0.04;
+              c.clearcoat = 1.0;
+              c.clearcoatRoughness = 0.025;
+              c.envMapIntensity = 1.65;
+            } else if (matName.includes('eye white') && c instanceof THREE.MeshStandardMaterial) {
+              c.color.setHex(0xfffbf4);
+              c.roughness = 0.16;
+            } else if (matName.includes('nose') && c instanceof THREE.MeshStandardMaterial) {
+              c.color.setHex(0xe87f86);
+              c.roughness = 0.34;
+              if (c instanceof THREE.MeshPhysicalMaterial) {
+                c.clearcoat = 0.48;
+                c.clearcoatRoughness = 0.18;
+              }
+            } else if (matName.includes('warm pink') && c instanceof THREE.MeshStandardMaterial) {
+              // Soft thin translucent peach-sakura inner ears!
+              c.color.setHex(this.personality.earInnerHex);
+              c.roughness = 0.84;
+              c.emissive.setHex(this.personality.earInnerHex);
+              c.emissiveIntensity = 0.14;
+              if (c instanceof THREE.MeshPhysicalMaterial) {
+                c.sheen = 0.66;
+                c.sheenRoughness = 0.78;
+                c.sheenColor.setHex(0xffe6e2);
+              }
+            } else if (matName.includes('paw pad') && c instanceof THREE.MeshStandardMaterial) {
+              // Adorable soft rosy toe beans visible during jumps & celebrates!
+              c.color.setHex(0xf29ca8);
+              c.roughness = 0.68;
+              if (c instanceof THREE.MeshPhysicalMaterial) {
+                c.clearcoat = 0.14;
+                c.clearcoatRoughness = 0.4;
+                c.sheen = 0.4;
+              }
+            } else if (matName.includes('mouth') && c instanceof THREE.MeshStandardMaterial) {
+              c.color.setHex(0x4a2024);
+              c.roughness = 0.78;
+            } else if (matName.includes('teeth') && c instanceof THREE.MeshStandardMaterial) {
+              c.color.setHex(0xfff9ee);
+              c.roughness = 0.28;
+            }
+
             regionMatCache.set(cacheKey, c);
             return c;
           };
@@ -319,7 +607,7 @@ export class MouseCharacter {
         }
         if (!furBaseMat && mesh.material && !Array.isArray(mesh.material)) {
           const mn = (mesh.material.name || '').toLowerCase();
-          if (mn.includes('fur') && !mn.includes('ear shadow')) {
+          if (mn.includes('fur') && !mn.includes('ear shadow') && !mn.includes('cream')) {
             furBaseMat = mesh.material;
           }
         }
@@ -327,7 +615,9 @@ export class MouseCharacter {
     });
 
     this.modelContainer.add(cloned);
-    this.buildCuteTailGLB(bodyBone ?? cloned, furBaseMat, tintColor);
+    this.buildCuteTailGLB(bodyBone ?? cloned, furBaseMat, new THREE.Color(this.personality.coatHex));
+    this.buildExpressiveFaceDetailsGLB(cloned, headBone, furBaseMat);
+    this.buildCheekBlushGLB(cloned, headBone);
     this.buildDistressFaceGLB(cloned, headBone);
     this.buildCostumeAnchorsGLB(cloned, headBone, bodyBone, leftLegBone, rightLegBone);
 
@@ -600,6 +890,21 @@ export class MouseCharacter {
     tailGroup.add(tailMesh);
     bodyGroup.add(tailGroup);
 
+    // Soft hand-painted rosy cheek blush decals on the procedural fallback face
+    const procBlushMat = new THREE.MeshBasicMaterial({
+      map: getSharedCheekBlushTexture(),
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+    });
+    const procBlushGeo = new THREE.PlaneGeometry(0.14, 0.095);
+    for (const side of [-1, 1] as const) {
+      const blush = new THREE.Mesh(procBlushGeo, procBlushMat);
+      blush.position.set(side * 0.21, -0.04, -0.275);
+      blush.rotation.y = Math.PI + side * -0.45;
+      headGroup.add(blush);
+    }
+
     this.buildDistressFaceProcedural(headGroup);
 
     const makeProcAnchor = (parent: THREE.Object3D, x: number, y: number, z: number, scale: number) => {
@@ -648,25 +953,25 @@ export class MouseCharacter {
     if (!furBaseMat) applyPainterlyShading(tuftMat, 'fur');
 
     const tailMat = new THREE.MeshPhysicalMaterial({
-      color: 0xe6b4b2,
-      map: skinB?.map ?? null,
+      color: 0xffffff,
+      map: getSharedTailGradientTexture(),
       normalMap: skinB?.normalMap ?? null,
-      normalScale: new THREE.Vector2(0.26, 0.26),
+      normalScale: new THREE.Vector2(0.18, 0.18),
       roughnessMap: skinB?.roughnessMap ?? null,
-      roughness: 0.9,
+      roughness: 0.88,
       metalness: 0.0,
-      sheen: 0.58,
+      sheen: 0.62,
       sheenRoughness: 0.68,
-      sheenColor: new THREE.Color(0xffece4),
-      envMapIntensity: 0.45,
+      sheenColor: new THREE.Color(0xfff0e8),
+      envMapIntensity: 0.36,
     });
     applyPainterlyShading(tailMat, 'fur');
 
     // Soft tiny fur tuft collar hides the tail root seamlessly against the plush body
-    const tuftGeo = new THREE.SphereGeometry(0.078, 12, 10);
+    const tuftGeo = new THREE.SphereGeometry(0.082, 12, 10);
     const tuft = new THREE.Mesh(tuftGeo, tuftMat);
-    tuft.scale.set(1.16, 0.94, 0.9);
-    tuft.position.set(0, 0.0, 0.075);
+    tuft.scale.set(1.18, 0.96, 0.92);
+    tuft.position.set(0, 0.0, 0.072);
     tuft.castShadow = true;
     pivot.add(tuft);
 
@@ -693,6 +998,129 @@ export class MouseCharacter {
 
     parentTarget.add(pivot);
     this.glbTailPivot = pivot;
+  }
+
+  /**
+   * Adds hand-painted multi-layered animated-film facial craft to HeroMouse_v2.glb:
+   * - Rich iris + deep pupil + warm lower glow crescent + dual/triple catchlights
+   * - Delicate curved dark-brown upper eyelid lash arcs tuned per mouse personality
+   * - Smooth fur-matched blinking upper eyelids
+   * - Tiny moist specular highlight dot on the rosy nose tip
+   * - Graceful slender curved whiskers rooted cleanly at the GLB Whisker Spots
+   */
+  private buildExpressiveFaceDetailsGLB(
+    cloned: THREE.Group,
+    headBone: THREE.Object3D | null,
+    furBaseMat: THREE.Material | null,
+  ): void {
+    const parentTarget = headBone ?? this.modelContainer;
+    cloned.updateMatrixWorld(true);
+    const tempWorld = new THREE.Vector3();
+    const toLocal = (gx: number, gy: number, gz: number): THREE.Vector3 => {
+      tempWorld.set(gx, gy, gz);
+      cloned.localToWorld(tempWorld);
+      return parentTarget.worldToLocal(tempWorld.clone());
+    };
+
+    // 1. Multi-layered anime iris & catchlight discs hugging each eye's front curve
+    const irisTex = getSharedEyeIrisTexture(this.personality.irisHex, this.personality.irisGlowHex);
+    const irisMat = new THREE.MeshBasicMaterial({
+      map: irisTex,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const irisGeo = new THREE.PlaneGeometry(0.285, 0.345);
+
+    // 2. Delicate warm dark-brown upper lash arc framing each eye
+    const lashMat = new THREE.MeshBasicMaterial({ color: 0x2b1714 });
+    const lashGeo = new THREE.TorusGeometry(0.145, 0.017, 6, 16, Math.PI * 0.82);
+
+    // 3. Matching-fur smooth blinking upper eyelid cap (scales vertically during blinks!)
+    const lidMat =
+      furBaseMat ??
+      new THREE.MeshStandardMaterial({
+        color: this.personality.coatHex,
+        roughness: 0.96,
+      });
+    const lidGeo = new THREE.SphereGeometry(0.165, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52);
+
+    for (const side of [-1, 1] as const) {
+      // Iris + dual/triple catchlight overlay (hidden automatically when distressed)
+      const iris = new THREE.Mesh(irisGeo, irisMat);
+      iris.position.copy(toLocal(side * 0.295, 1.565, -1.078));
+      iris.rotation.y = Math.PI + side * -0.18;
+      iris.renderOrder = 2;
+      parentTarget.add(iris);
+      this.eyeSparkleMeshes.push(iris);
+
+      // Soft curved lash arc along upper rim (slight tilt variation per mouse personality)
+      const lash = new THREE.Mesh(lashGeo, lashMat);
+      lash.position.copy(toLocal(side * 0.295, 1.585, -1.072));
+      lash.rotation.set(0.12, Math.PI + side * -0.18, Math.PI * 0.09 + side * this.personality.lashTilt);
+      lash.scale.set(0.96, 1.05, 0.65);
+      parentTarget.add(lash);
+      this.eyeSparkleMeshes.push(lash);
+
+      // Blinking upper eyelid (rests barely tucked above eye; scales Y up smoothly on blink)
+      const lid = new THREE.Mesh(lidGeo, lidMat);
+      lid.position.copy(toLocal(side * 0.29, 1.58, -0.98));
+      lid.rotation.x = Math.PI * 0.44;
+      lid.scale.set(0.96, 0.04, 0.72);
+      parentTarget.add(lid);
+      this.eyelidMeshes.push(lid);
+    }
+
+    // 4. Tiny delicate highlight glint on the rosy nose tip
+    const noseGlint = new THREE.Mesh(
+      new THREE.SphereGeometry(0.026, 8, 8),
+      new THREE.MeshBasicMaterial({ color: 0xfff4f2, transparent: true, opacity: 0.72 }),
+    );
+    noseGlint.scale.set(1.25, 0.8, 0.55);
+    noseGlint.position.copy(toLocal(-0.032, 1.24, -1.288));
+    parentTarget.add(noseGlint);
+
+    // 5. Graceful slender curved whiskers rooted cleanly at the real Whisker Spots (±0.30, 1.17, -1.08)
+    const whiskerGeo = createCurvedWhiskerGeometry(0.36, 0.0085, 0.045, 0.055);
+    const whiskerMat = new THREE.MeshBasicMaterial({
+      color: this.profile.id === 'white' ? 0x6f5e62 : 0x3b2622,
+      transparent: true,
+      opacity: 0.62,
+    });
+    const spread = this.personality.whiskerSpread;
+    for (const side of [-1, 1] as const) {
+      for (let i = 0; i < 3; i++) {
+        const tilt = (i - 1) * 0.19 * spread;
+        const w = new THREE.Mesh(whiskerGeo, whiskerMat);
+        w.position.copy(toLocal(side * 0.30, 1.18 - (i - 1) * 0.038, -1.08));
+        w.scale.set(side * (0.95 + (i === 1 ? 0.12 : 0)), 1, 1);
+        w.rotation.set(0.06, side * -0.35, tilt * side * 0.85);
+        parentTarget.add(w);
+      }
+    }
+  }
+
+  /** Soft hand-painted rosy cheek blush pads for charming theatrical animated-character expression */
+  private buildCheekBlushGLB(cloned: THREE.Group, headBone: THREE.Object3D | null): void {
+    const parentTarget = headBone ?? this.modelContainer;
+    cloned.updateMatrixWorld(true);
+    const blushMat = new THREE.MeshBasicMaterial({
+      map: getSharedCheekBlushTexture(),
+      transparent: true,
+      opacity: this.profile.id === 'white' ? 0.78 : 0.7,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const blushGeo = new THREE.PlaneGeometry(0.34, 0.23);
+    const tempWorld = new THREE.Vector3();
+    for (const side of [-1, 1] as const) {
+      tempWorld.set(side * 0.56, 1.32, -1.04);
+      cloned.localToWorld(tempWorld);
+      const blush = new THREE.Mesh(blushGeo, blushMat);
+      blush.position.copy(parentTarget.worldToLocal(tempWorld.clone()));
+      blush.rotation.y = Math.PI + side * -0.52;
+      parentTarget.add(blush);
+    }
   }
 
   private buildDistressFaceGLB(cloned: THREE.Group, headBone: THREE.Object3D | null): void {
@@ -934,6 +1362,7 @@ export class MouseCharacter {
     const isRunningState = animState === 'run' || animState === 'carry';
     const hustleFreq = animState === 'carry' ? 23.5 : animState === 'run' ? 20.5 : 4.2;
     this.animTime += dt * hustleFreq;
+    this.lifeTime += dt;
     if (this.isDistressed) {
       this.distressTime += dt;
     }
@@ -964,12 +1393,102 @@ export class MouseCharacter {
       this.rightArmBone.quaternion.slerp(this.carryArmRQuat, this.carryBlend);
     }
 
-    // Gentle lively wag on the cute curled GLB replacement tail
+    // --- Living Secondary Motion (zero changes to physics, positions, or collisions!) ---
+    const speedRatio = isRunningState ? THREE.MathUtils.clamp(this.speed / Math.max(0.5, baseSpeed), 0, 1.65) : 0;
+    // Detect jump takeoff & landing squash-and-stretch impulses
+    if (this.wasGrounded && !this.grounded && this.vy > 2.0) {
+      this.squashY = 1.09; // energetic stretch on takeoff
+      this.squashVel = 0.0;
+    } else if (!this.wasGrounded && this.grounded) {
+      const impact = THREE.MathUtils.clamp(Math.abs(this.lastVy) / 16.0, 0.35, 1.0);
+      this.squashY = 1.0 - 0.16 * impact; // adorable soft landing squash!
+      this.squashVel = 0.0;
+    }
+    this.wasGrounded = this.grounded;
+    this.lastVy = this.vy;
+
+    // Damped spring back to 1.0 (plus tiny soft breathing pulse while idle)
+    const breatheY = !isRunningState && animState !== 'jump' ? Math.sin(this.lifeTime * 2.6 + this.personality.blinkPhase) * 0.016 : 0;
+    const springK = 140.0;
+    const dampC = 14.0;
+    const force = (1.0 - this.squashY) * springK - this.squashVel * dampC;
+    this.squashVel += force * Math.min(dt, 0.05);
+    this.squashY = THREE.MathUtils.clamp(this.squashY + this.squashVel * Math.min(dt, 0.05), 0.78, 1.15);
+    const invSqrtS = 1.0 / Math.sqrt(Math.max(0.65, this.squashY));
+    const finalSY = this.squashY + breatheY;
+    const finalSX = invSqrtS * (1.0 - breatheY * 0.4);
+    const [pSX, pSY, pSZ] = this.personality.bodyScale;
+    this.modelContainer.scale.set(pSX * finalSX, pSY * finalSY, pSZ * finalSX);
+
+    // Secondary additive ear flop & lag (unique resting angle + springy running bounce per mouse!)
+    const targetEarX =
+      this.personality.earPitchBack +
+      (this.isDistressed
+        ? 0.36
+        : !this.grounded
+          ? THREE.MathUtils.clamp(-this.vy * 0.022, -0.22, 0.24)
+          : isRunningState
+            ? Math.sin(this.animTime - 0.55) * 0.16 * this.personality.earBobMult + speedRatio * 0.08
+            : Math.sin(this.lifeTime * 2.1 + this.personality.blinkPhase) * 0.04);
+    const targetEarZ = this.laneRoll * 0.55;
+    this.earLagX = THREE.MathUtils.damp(this.earLagX, targetEarX, 11, dt);
+    this.earLagZ = THREE.MathUtils.damp(this.earLagZ, targetEarZ, 10, dt);
+
+    if (this.leftEarBone) {
+      _tmpEuler.set(this.earLagX, 0, this.personality.earRollOut + this.earLagZ);
+      _tmpQuat.setFromEuler(_tmpEuler);
+      this.leftEarBone.quaternion.multiply(_tmpQuat);
+    }
+    if (this.rightEarBone) {
+      _tmpEuler.set(
+        this.earLagX + (isRunningState ? Math.cos(this.animTime - 0.4) * 0.04 : 0),
+        0,
+        -this.personality.earRollOut + this.earLagZ,
+      );
+      _tmpQuat.setFromEuler(_tmpEuler);
+      this.rightEarBone.quaternion.multiply(_tmpQuat);
+    }
+
+    // Subtle charming head tilt on idle/turn/celebrate
+    if (this.headBoneRef) {
+      const headTiltZ =
+        this.laneRoll * -0.26 +
+        (animState === 'celebrate'
+          ? Math.sin(this.lifeTime * 5.2) * 0.12
+          : !isRunningState
+            ? Math.sin(this.lifeTime * 1.45 + this.personality.blinkPhase) * 0.06
+            : 0);
+      const headNodX = this.isDistressed ? -0.14 : isRunningState ? -speedRatio * 0.04 : 0;
+      _tmpEuler.set(headNodX, 0, headTiltZ);
+      _tmpQuat.setFromEuler(_tmpEuler);
+      this.headBoneRef.quaternion.multiply(_tmpQuat);
+    }
+
+    // Gentle inertial sway on the cute curled GLB replacement tail (settles gracefully when stopped!)
     if (this.glbTailPivot) {
-      const wagSpeed = isRunningState ? 1.25 : animState === 'celebrate' ? 1.65 : 0.6;
-      const wagAmp = isRunningState ? 0.3 : animState === 'celebrate' ? 0.38 : 0.16;
-      this.glbTailPivot.rotation.y = Math.sin(this.animTime * wagSpeed) * wagAmp;
-      this.glbTailPivot.rotation.x = animState === 'jump' ? -0.2 : Math.cos(this.animTime * wagSpeed) * 0.06;
+      const wagSpeed = isRunningState ? 1.25 * this.personality.tailWagMult : animState === 'celebrate' ? 1.65 : 0.6;
+      const wagAmp = isRunningState ? 0.34 : animState === 'celebrate' ? 0.42 : 0.14;
+      const targetYaw = Math.sin(this.animTime * wagSpeed - 0.45) * wagAmp - this.laneRoll * 1.25;
+      const targetPitch = !this.grounded
+        ? THREE.MathUtils.clamp(-this.vy * 0.028, -0.28, 0.25)
+        : (1.0 - this.squashY) * 0.8 + Math.cos(this.animTime * wagSpeed) * 0.07;
+      this.tailYaw = THREE.MathUtils.damp(this.tailYaw, targetYaw, 9, dt);
+      this.tailPitch = THREE.MathUtils.damp(this.tailPitch, targetPitch, 9, dt);
+      this.glbTailPivot.rotation.set(this.tailPitch, this.tailYaw, 0);
+    }
+
+    // Natural staggered cute eye blink (hidden automatically when distressed)
+    if (this.eyelidMeshes.length > 0 && !this.isDistressed) {
+      const cycle = (this.lifeTime + this.personality.blinkPhase) % this.personality.blinkPeriod;
+      const blinkDur = 0.15;
+      const blinkAmt = cycle < blinkDur ? Math.sin((cycle / blinkDur) * Math.PI) : 0;
+      const lidScaleY = 0.04 + blinkAmt * 0.96;
+      for (const lid of this.eyelidMeshes) {
+        lid.visible = blinkAmt > 0.02;
+        lid.scale.y = lidScaleY;
+      }
+    } else if (this.isDistressed) {
+      for (const lid of this.eyelidMeshes) lid.visible = false;
     }
 
     if (this.rig) {
@@ -1055,20 +1574,28 @@ export class MouseCharacter {
     const trembleX = this.isDistressed ? Math.sin(this.distressTime * 52) * 0.065 : 0;
     this.modelContainer.position.x = trembleX;
 
+    // Smooth damped sprint forward lean & natural stop settle!
+    const targetLean = this.isDistressed
+      ? -0.2
+      : isRunningState
+        ? (0.06 + speedRatio * 0.075 - this.carryBlend * 0.03) * zSign
+        : animState === 'jump'
+          ? THREE.MathUtils.clamp(-this.vy * 0.012, -0.14, 0.14) * zSign
+          : 0;
+    this.smoothLean = THREE.MathUtils.damp(this.smoothLean, targetLean, 9.5, dt);
+
     if (animState === 'celebrate') {
       // Triumphant joyful victory hop + proud sway (works vividly for both GLB & procedural mice!)
       const hop = Math.abs(Math.sin(this.animTime * 1.35)) * 0.34;
       this.modelContainer.position.y = hop;
-      this.modelContainer.rotation.x = 0;
+      this.modelContainer.rotation.x = this.smoothLean * 0.25;
       this.modelContainer.rotation.z = Math.sin(this.animTime * 0.9) * 0.085;
       this.modelContainer.rotation.y = facingY + Math.sin(this.animTime * 0.68) * 0.24;
     } else if (isRunningState) {
-      // Energetic frantic scurrying bob + sprint forward lean + quick hustle wiggle!
-      const bobAmp = animState === 'carry' ? 0.13 : 0.11;
-      this.modelContainer.position.y = Math.abs(Math.sin(this.animTime)) * bobAmp;
-      this.modelContainer.rotation.x = this.isDistressed
-        ? -0.22 // recoiling in pain/fear!
-        : (animState === 'carry' ? 0.1 : 0.12) * zSign;
+      // Energetic scurrying vertical bounce + smooth acceleration forward lean + hustle wiggle!
+      const bobAmp = animState === 'carry' ? 0.135 : 0.115;
+      this.modelContainer.position.y = Math.abs(Math.sin(this.animTime)) * bobAmp * (0.7 + 0.3 * speedRatio);
+      this.modelContainer.rotation.x = this.smoothLean;
       this.modelContainer.rotation.z =
         this.laneRoll * zSign + Math.sin(this.animTime * 0.95) * (this.isDistressed ? 0.095 : 0.048);
       if (this.bumpTimer > 0) {
@@ -1077,8 +1604,8 @@ export class MouseCharacter {
         this.modelContainer.rotation.y = THREE.MathUtils.damp(this.modelContainer.rotation.y, facingY, 14, dt);
       }
     } else {
-      this.modelContainer.position.y = 0;
-      this.modelContainer.rotation.x = this.isDistressed ? -0.18 : 0;
+      this.modelContainer.position.y = THREE.MathUtils.damp(this.modelContainer.position.y, 0, 12, dt);
+      this.modelContainer.rotation.x = this.smoothLean;
       this.modelContainer.rotation.z = this.laneRoll * zSign;
       if (this.bumpTimer > 0) {
         this.modelContainer.rotation.y = facingY + Math.sin(this.bumpTimer * 32) * 0.28;
@@ -1107,6 +1634,137 @@ export class MouseCharacter {
       facingY + (this.hasCheese ? Math.sin(this.animTime * 0.35) * 0.08 : 0),
       this.laneRoll * 0.7 * zSign,
     );
+  }
+
+  /**
+   * Layers charming temporary poses on top of the idle/celebrate rig inside the Dress Room.
+   * Zero impact on main race simulation.
+   */
+  public applyWardrobePose(pose: WardrobePose, progress: number, elapsed: number): void {
+    // Smooth bell envelope: eases into pose quickly, holds nicely, eases back out to idle
+    const env =
+      progress < 0.14
+        ? Math.sin((progress / 0.14) * Math.PI * 0.5)
+        : progress > 0.82
+          ? Math.cos(((progress - 0.82) / 0.18) * Math.PI * 0.5)
+          : 1;
+    const w = THREE.MathUtils.clamp(env, 0, 1);
+    if (w <= 0.001) return;
+    const [pSX, pSY, pSZ] = this.personality.bodyScale;
+
+    const mulBoneEuler = (bone: THREE.Bone | null, rx: number, ry: number, rz: number) => {
+      if (!bone) return;
+      _tmpEuler.set(rx, ry, rz);
+      _tmpQuat.setFromEuler(_tmpEuler);
+      bone.quaternion.multiply(_tmpQuat);
+    };
+
+    if (pose === 'wave') {
+      // Raise right paw high and wave cheerfully with a sweet head tilt
+      if (this.rightArmBone && this.carryArmRQuat) {
+        this.rightArmBone.quaternion.slerp(this.carryArmRQuat, w * 0.96);
+        mulBoneEuler(this.rightArmBone, 0, 0, Math.sin(elapsed * 11) * 0.36 * w);
+      }
+      if (this.leftArmBone) {
+        mulBoneEuler(this.leftArmBone, -0.18 * w, 0, 0.22 * w);
+      }
+      mulBoneEuler(this.headBoneRef, -0.05 * w, 0.08 * w, 0.22 * w + Math.sin(elapsed * 6) * 0.04 * w);
+      mulBoneEuler(this.leftEarBone, 0, 0, -0.14 * w);
+      mulBoneEuler(this.rightEarBone, 0, 0, 0.18 * w + Math.sin(elapsed * 11) * 0.08 * w);
+      this.modelContainer.rotation.z += 0.06 * w;
+      if (this.glbTailPivot) this.glbTailPivot.rotation.y += Math.sin(elapsed * 9) * 0.28 * w;
+    } else if (pose === 'cheer') {
+      // Both paws up in a joyful banzai cheer + buoyant bounce!
+      if (this.leftArmBone && this.carryArmLQuat) {
+        this.leftArmBone.quaternion.slerp(this.carryArmLQuat, w * 0.98);
+        mulBoneEuler(this.leftArmBone, Math.sin(elapsed * 10) * 0.16 * w, 0, -0.14 * w);
+      }
+      if (this.rightArmBone && this.carryArmRQuat) {
+        this.rightArmBone.quaternion.slerp(this.carryArmRQuat, w * 0.98);
+        mulBoneEuler(this.rightArmBone, -Math.sin(elapsed * 10) * 0.16 * w, 0, 0.14 * w);
+      }
+      mulBoneEuler(this.headBoneRef, -0.14 * w, 0, Math.sin(elapsed * 7) * 0.08 * w);
+      mulBoneEuler(this.leftEarBone, -0.12 * w, 0, -0.18 * w);
+      mulBoneEuler(this.rightEarBone, -0.12 * w, 0, 0.18 * w);
+      const bounce = Math.abs(Math.sin(progress * Math.PI * 2)) * 0.22 * w;
+      this.modelContainer.position.y += bounce;
+      this.modelContainer.scale.set(
+        pSX * (1 - bounce * 0.18),
+        pSY * (1 + bounce * 0.25),
+        pSZ * (1 - bounce * 0.18),
+      );
+      if (this.glbTailPivot) this.glbTailPivot.rotation.y += Math.sin(elapsed * 13) * 0.35 * w;
+    } else if (pose === 'shy') {
+      // Cute bashful head tilt, tucked ears & tiny side-to-side wiggle
+      if (this.leftArmBone && this.carryArmLQuat) {
+        this.leftArmBone.quaternion.slerp(this.carryArmLQuat, w * 0.36);
+        mulBoneEuler(this.leftArmBone, 0.22 * w, 0, 0.28 * w);
+      }
+      if (this.rightArmBone && this.carryArmRQuat) {
+        this.rightArmBone.quaternion.slerp(this.carryArmRQuat, w * 0.36);
+        mulBoneEuler(this.rightArmBone, 0.22 * w, 0, -0.28 * w);
+      }
+      const wiggle = Math.sin(elapsed * 6.5) * 0.09 * w;
+      mulBoneEuler(this.headBoneRef, 0.16 * w, wiggle * 1.4, -0.26 * w + wiggle * 0.4);
+      mulBoneEuler(this.leftEarBone, 0.22 * w, 0, -0.26 * w);
+      mulBoneEuler(this.rightEarBone, 0.22 * w, 0, 0.26 * w);
+      this.modelContainer.rotation.z += wiggle * 0.7;
+      this.modelContainer.position.y -= 0.04 * w;
+    } else if (pose === 'cool') {
+      // Confident 3/4 fashion hero pose
+      if (this.rightArmBone && this.carryArmRQuat) {
+        this.rightArmBone.quaternion.slerp(this.carryArmRQuat, w * 0.85);
+        mulBoneEuler(this.rightArmBone, 0.18 * w, 0, 0.28 * w);
+      }
+      if (this.leftArmBone) {
+        mulBoneEuler(this.leftArmBone, 0.1 * w, 0, -0.34 * w);
+      }
+      this.modelContainer.rotation.y += 0.44 * w;
+      this.modelContainer.rotation.x -= 0.05 * w;
+      mulBoneEuler(this.headBoneRef, -0.1 * w, -0.38 * w, 0.09 * w);
+      mulBoneEuler(this.leftEarBone, -0.06 * w, 0, -0.08 * w);
+      mulBoneEuler(this.rightEarBone, -0.06 * w, 0, 0.08 * w);
+      const tall = 1 + 0.05 * w;
+      this.modelContainer.scale.set(
+        pSX * (1 - 0.02 * w),
+        pSY * tall,
+        pSZ * (1 - 0.02 * w),
+      );
+    } else if (pose === 'spin') {
+      // Graceful 360-degree showcase spin with arms slightly flared
+      const spinEase = progress < 0.5 ? 2 * progress * progress : 1 - Math.pow(-2 * progress + 2, 2) / 2;
+      this.modelContainer.rotation.y += spinEase * Math.PI * 2;
+      if (this.leftArmBone && this.carryArmLQuat) {
+        this.leftArmBone.quaternion.slerp(this.carryArmLQuat, w * 0.55);
+      }
+      if (this.rightArmBone && this.carryArmRQuat) {
+        this.rightArmBone.quaternion.slerp(this.carryArmRQuat, w * 0.55);
+      }
+      mulBoneEuler(this.leftEarBone, 0.14 * w, 0, -0.18 * w);
+      mulBoneEuler(this.rightEarBone, 0.14 * w, 0, 0.18 * w);
+      this.modelContainer.position.y += Math.sin(progress * Math.PI) * 0.18;
+    } else if (pose === 'hop') {
+      // Energetic double hop with squash & stretch and bouncy ears!
+      const hPhase = Math.abs(Math.sin(progress * Math.PI * 2));
+      const jumpY = hPhase * 0.36;
+      this.modelContainer.position.y += jumpY;
+      const stretch = 1 + (hPhase - 0.3) * 0.16 * w;
+      const squash = 1 / Math.sqrt(Math.max(0.75, stretch));
+      this.modelContainer.scale.set(
+        pSX * squash,
+        pSY * stretch,
+        pSZ * squash,
+      );
+      if (this.leftArmBone && this.carryArmLQuat) {
+        this.leftArmBone.quaternion.slerp(this.carryArmLQuat, hPhase * 0.78 * w);
+      }
+      if (this.rightArmBone && this.carryArmRQuat) {
+        this.rightArmBone.quaternion.slerp(this.carryArmRQuat, hPhase * 0.78 * w);
+      }
+      mulBoneEuler(this.leftEarBone, (0.28 - hPhase * 0.5) * w, 0, -0.16 * w);
+      mulBoneEuler(this.rightEarBone, (0.28 - hPhase * 0.5) * w, 0, 0.16 * w);
+      mulBoneEuler(this.headBoneRef, -hPhase * 0.1 * w, 0, Math.sin(progress * Math.PI * 2) * 0.08 * w);
+    }
   }
 
   public resetForRun(laneIdx: number, z: number): void {
@@ -1138,6 +1796,15 @@ export class MouseCharacter {
     this.setDistressed(false);
     this.laneRoll = 0;
     this.carryBlend = 0;
+    this.wasGrounded = true;
+    this.lastVy = 0;
+    this.squashY = 1.0;
+    this.squashVel = 0;
+    this.smoothLean = 0;
+    this.earLagX = 0;
+    this.earLagZ = 0;
+    this.tailYaw = 0;
+    this.tailPitch = 0;
     this.root.visible = true;
     this.root.scale.setScalar(1);
     this.modelContainer.position.set(0, 0, 0);

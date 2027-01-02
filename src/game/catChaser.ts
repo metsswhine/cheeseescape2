@@ -17,7 +17,196 @@ import { applyPainterlyShading, type PBRLibrary } from './pbrLibrary';
  * (since no cat GLB exists yet), structured with replaceWithGLB() so a
  * future Cat GLB can be swapped in seamlessly.
  */
-export type ChaserVariant = 'cat' | 'tiger' | 'bakeneko';
+export type ChaserVariant = 'cat' | 'tiger' | 'bakeneko' | 'spirit';
+
+/**
+ * Hand-painted porcelain Noh/Oni mask texture for the secret phantom boss.
+ * Uses sumi ink contours, hollow eye streaks, delicate gold leaf accents,
+ * and subtle lacquer age shading.
+ */
+function createNohOniMaskTexture(): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  // Warm ivory-bone porcelain base
+  const bg = ctx.createRadialGradient(size * 0.5, size * 0.44, 30, size * 0.5, size * 0.5, size * 0.56);
+  bg.addColorStop(0, '#faf3e4');
+  bg.addColorStop(0.62, '#ede0c8');
+  bg.addColorStop(1, '#c9b498');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle hand-painted brush dapple & lacquer craquelure
+  for (let i = 0; i < 90; i++) {
+    const x = (Math.sin(i * 12.9898) * 0.5 + 0.5) * size;
+    const y = (Math.cos(i * 78.233) * 0.5 + 0.5) * size;
+    const r = 10 + (i % 7) * 6;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(130, 98, 74, 0.035)' : 'rgba(255, 252, 240, 0.05)';
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Painted dark violet-plum & crimson vertical Noh-spirit eye streaks
+  for (const side of [-1, 1] as const) {
+    const ex = size * 0.5 + side * 86;
+
+    // Upper streak above eyebrow tapering down toward eye
+    const upGrad = ctx.createLinearGradient(ex, size * 0.14, ex, size * 0.42);
+    upGrad.addColorStop(0, 'rgba(64, 38, 92, 0.0)');
+    upGrad.addColorStop(0.35, 'rgba(72, 36, 98, 0.72)');
+    upGrad.addColorStop(1, 'rgba(24, 12, 32, 0.92)');
+    ctx.fillStyle = upGrad;
+    ctx.beginPath();
+    ctx.moveTo(ex - side * 14, size * 0.16);
+    ctx.quadraticCurveTo(ex + side * 6, size * 0.28, ex + side * 2, size * 0.41);
+    ctx.lineTo(ex - side * 22, size * 0.41);
+    ctx.quadraticCurveTo(ex - side * 28, size * 0.28, ex - side * 14, size * 0.16);
+    ctx.fill();
+
+    // Lower cheek streak curving downward toward chin (classic spirit-mask sorrow/menace)
+    const dnGrad = ctx.createLinearGradient(ex, size * 0.48, ex, size * 0.86);
+    dnGrad.addColorStop(0, 'rgba(30, 14, 34, 0.92)');
+    dnGrad.addColorStop(0.45, 'rgba(138, 28, 48, 0.72)');
+    dnGrad.addColorStop(1, 'rgba(64, 24, 58, 0.0)');
+    ctx.fillStyle = dnGrad;
+    ctx.beginPath();
+    ctx.moveTo(ex - side * 24, size * 0.47);
+    ctx.lineTo(ex + side * 22, size * 0.47);
+    ctx.quadraticCurveTo(ex + side * 20, size * 0.68, ex - side * 2, size * 0.84);
+    ctx.quadraticCurveTo(ex - side * 26, size * 0.68, ex - side * 24, size * 0.47);
+    ctx.fill();
+
+    // Subtle vermilion cheek blush accent
+    const blush = ctx.createRadialGradient(
+      size * 0.5 + side * 134,
+      size * 0.56,
+      6,
+      size * 0.5 + side * 134,
+      size * 0.56,
+      58,
+    );
+    blush.addColorStop(0, 'rgba(196, 48, 56, 0.28)');
+    blush.addColorStop(1, 'rgba(196, 48, 56, 0)');
+    ctx.fillStyle = blush;
+    ctx.beginPath();
+    ctx.arc(size * 0.5 + side * 134, size * 0.56, 58, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Soft forehead diamond crest (Oni/shrine motif) in vermilion & antique gold
+  ctx.save();
+  ctx.translate(size * 0.5, size * 0.22);
+  ctx.fillStyle = '#b4232d';
+  ctx.beginPath();
+  ctx.moveTo(0, -28);
+  ctx.lineTo(18, 0);
+  ctx.lineTo(0, 28);
+  ctx.lineTo(-18, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#d9a441';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.fillStyle = '#ffe6a3';
+  ctx.beginPath();
+  ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Tall fierce-serene Noh eyebrows (sumi ink)
+  ctx.strokeStyle = '#18111c';
+  ctx.lineCap = 'round';
+  for (const side of [-1, 1] as const) {
+    ctx.lineWidth = 13;
+    ctx.beginPath();
+    ctx.moveTo(size * 0.5 + side * 34, size * 0.34);
+    ctx.quadraticCurveTo(size * 0.5 + side * 88, size * 0.26, size * 0.5 + side * 144, size * 0.35);
+    ctx.stroke();
+    // Delicate upper brow gold hairline
+    ctx.strokeStyle = 'rgba(208, 160, 68, 0.55)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(size * 0.5 + side * 42, size * 0.315);
+    ctx.quadraticCurveTo(size * 0.5 + side * 88, size * 0.245, size * 0.5 + side * 136, size * 0.325);
+    ctx.stroke();
+    ctx.strokeStyle = '#18111c';
+  }
+
+  // Hollow almond eye sockets
+  for (const side of [-1, 1] as const) {
+    ctx.save();
+    ctx.translate(size * 0.5 + side * 86, size * 0.44);
+    ctx.rotate(side * -0.11);
+    // Socket bevel shadow
+    ctx.fillStyle = 'rgba(50, 26, 48, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 50, 26, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Deep ink hollow
+    ctx.fillStyle = '#09060c';
+    ctx.beginPath();
+    ctx.moveTo(-44, 2);
+    ctx.quadraticCurveTo(0, -28, 44, -2);
+    ctx.quadraticCurveTo(0, 24, -44, 2);
+    ctx.closePath();
+    ctx.fill();
+    // Gold lacquer eye-rim accent
+    ctx.strokeStyle = 'rgba(218, 174, 78, 0.72)';
+    ctx.lineWidth = 2.8;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Subtle carved nose bridge shadow & nostrils
+  const noseGrad = ctx.createLinearGradient(size * 0.5 - 24, size * 0.52, size * 0.5 + 24, size * 0.52);
+  noseGrad.addColorStop(0, 'rgba(110, 82, 62, 0.22)');
+  noseGrad.addColorStop(0.5, 'rgba(255, 252, 244, 0.16)');
+  noseGrad.addColorStop(1, 'rgba(110, 82, 62, 0.22)');
+  ctx.fillStyle = noseGrad;
+  ctx.fillRect(size * 0.5 - 24, size * 0.46, 48, 72);
+  ctx.fillStyle = '#241820';
+  ctx.beginPath();
+  ctx.ellipse(size * 0.5 - 12, size * 0.59, 6, 4, 0.35, 0, Math.PI * 2);
+  ctx.ellipse(size * 0.5 + 12, size * 0.59, 6, 4, -0.35, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Eerie wide crescent Noh-Oni mouth (black lacquer cavern + vermilion rim)
+  ctx.save();
+  ctx.translate(size * 0.5, size * 0.72);
+  ctx.fillStyle = '#14080e';
+  ctx.beginPath();
+  ctx.moveTo(-78, -6);
+  ctx.quadraticCurveTo(0, 38, 78, -6);
+  ctx.quadraticCurveTo(0, 12, -78, -6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#b4232d';
+  ctx.lineWidth = 6;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+
+  // Subtle painted ivory-gold fang hints inside the crescent mouth
+  ctx.fillStyle = '#f2e6cc';
+  for (const fx of [-42, -18, 0, 18, 42]) {
+    const h = Math.abs(fx) === 42 ? 11 : 7;
+    ctx.beginPath();
+    ctx.moveTo(fx - 5, -2 + Math.abs(fx) * 0.03);
+    ctx.lineTo(fx, -2 + Math.abs(fx) * 0.03 + h);
+    ctx.lineTo(fx + 5, -2 + Math.abs(fx) * 0.03);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
 
 export class CatChaser {
   public readonly root: THREE.Group;
@@ -55,6 +244,21 @@ export class CatChaser {
   private bakenekoHeadAccessories!: THREE.Group;
   private onibiOrbs: THREE.Mesh[] = [];
   private ofudaTag!: THREE.Group;
+
+  // Secret boss: Noh/Oni masked phantom spirit ("spirit")
+  private spiritGroup!: THREE.Group;
+  private spiritMaskGroup!: THREE.Group;
+  private spiritJawGroup!: THREE.Group;
+  private spiritArmL!: THREE.Group;
+  private spiritArmR!: THREE.Group;
+  private spiritOuterRobe!: THREE.Mesh;
+  private spiritVeilRobe!: THREE.Mesh;
+  private spiritEyeL!: THREE.Mesh;
+  private spiritEyeR!: THREE.Mesh;
+  private spiritMouthAnchor!: THREE.Object3D;
+  private spiritWisps: THREE.Mesh[] = [];
+  private spiritRibbons: THREE.Mesh[] = [];
+  private spiritMaskTex: THREE.CanvasTexture | null = null;
 
   // Chase state
   public active = false;
@@ -94,6 +298,7 @@ export class CatChaser {
     this.root.add(shadow);
 
     this.buildProceduralCat();
+    this.buildProceduralSpirit();
   }
 
   private buildProceduralCat(): void {
@@ -103,71 +308,71 @@ export class CatChaser {
     const metalB = this.pbr?.bundles.metalAged;
     const cerB = this.pbr?.bundles.ceramic;
 
-    // Soft velvety storybook charcoal-indigo black fur with directional strands & warm painterly rim
+    // Clean stylized storybook indigo-charcoal fur so the giant cat silhouette reads vividly
     const blackFurMat = new THREE.MeshPhysicalMaterial({
-      color: 0x1e1a26,
+      color: 0x262138,
       map: furB?.map ?? null,
       normalMap: furB?.normalMap ?? null,
-      normalScale: new THREE.Vector2(0.85, 0.85),
+      normalScale: new THREE.Vector2(0.24, 0.24),
       roughnessMap: furB?.roughnessMap ?? null,
       aoMap: furB?.aoMap ?? null,
-      aoMapIntensity: 0.62,
-      roughness: 0.92,
-      metalness: 0.0,
-      sheen: 0.92,
-      sheenRoughness: 0.56,
-      sheenColor: new THREE.Color(0x6e769c),
-      envMapIntensity: 0.52,
-    });
-    const deepFurMat = new THREE.MeshPhysicalMaterial({
-      color: 0x12101a,
-      map: furB?.map ?? null,
-      normalMap: furB?.normalMap ?? null,
-      normalScale: new THREE.Vector2(0.9, 0.9),
-      roughnessMap: furB?.roughnessMap ?? null,
-      aoMap: furB?.aoMap ?? null,
-      aoMapIntensity: 0.66,
+      aoMapIntensity: 0.2,
       roughness: 0.94,
       metalness: 0.0,
-      sheen: 0.72,
-      sheenRoughness: 0.64,
-      sheenColor: new THREE.Color(0x4c5474),
-      envMapIntensity: 0.44,
+      sheen: 0.85,
+      sheenRoughness: 0.68,
+      sheenColor: new THREE.Color(0x7c86b8),
+      envMapIntensity: 0.42,
     });
-    const chestMat = new THREE.MeshPhysicalMaterial({
-      color: 0x2c2836,
+    const deepFurMat = new THREE.MeshPhysicalMaterial({
+      color: 0x191628,
       map: furB?.map ?? null,
       normalMap: furB?.normalMap ?? null,
-      normalScale: new THREE.Vector2(0.8, 0.8),
+      normalScale: new THREE.Vector2(0.22, 0.22),
       roughnessMap: furB?.roughnessMap ?? null,
       aoMap: furB?.aoMap ?? null,
-      aoMapIntensity: 0.56,
-      roughness: 0.92,
+      aoMapIntensity: 0.22,
+      roughness: 0.95,
       metalness: 0.0,
-      sheen: 0.92,
-      sheenRoughness: 0.6,
-      sheenColor: new THREE.Color(0x888cae),
-      envMapIntensity: 0.52,
+      sheen: 0.68,
+      sheenRoughness: 0.72,
+      sheenColor: new THREE.Color(0x5a648f),
+      envMapIntensity: 0.36,
+    });
+    const chestMat = new THREE.MeshPhysicalMaterial({
+      color: 0x35304c,
+      map: furB?.map ?? null,
+      normalMap: furB?.normalMap ?? null,
+      normalScale: new THREE.Vector2(0.2, 0.2),
+      roughnessMap: furB?.roughnessMap ?? null,
+      aoMap: furB?.aoMap ?? null,
+      aoMapIntensity: 0.18,
+      roughness: 0.94,
+      metalness: 0.0,
+      sheen: 0.85,
+      sheenRoughness: 0.7,
+      sheenColor: new THREE.Color(0x989ec4),
+      envMapIntensity: 0.42,
     });
     const noseMat = new THREE.MeshPhysicalMaterial({
-      color: 0x352026,
+      color: 0x452832,
       map: skinB?.map ?? null,
       normalMap: skinB?.normalMap ?? null,
-      normalScale: new THREE.Vector2(0.42, 0.42),
+      normalScale: new THREE.Vector2(0.18, 0.18),
       roughnessMap: skinB?.roughnessMap ?? null,
-      roughness: 0.54,
+      roughness: 0.56,
       metalness: 0.0,
-      clearcoat: 0.24,
-      clearcoatRoughness: 0.36,
-      envMapIntensity: 0.74,
+      clearcoat: 0.22,
+      clearcoatRoughness: 0.34,
+      envMapIntensity: 0.64,
     });
     const innerEarMat = new THREE.MeshStandardMaterial({
-      color: 0x56222c,
+      color: 0x6b2e3a,
       map: skinB?.map ?? null,
       normalMap: skinB?.normalMap ?? null,
-      normalScale: new THREE.Vector2(0.32, 0.32),
+      normalScale: new THREE.Vector2(0.14, 0.14),
       roughnessMap: skinB?.roughnessMap ?? null,
-      roughness: 0.84,
+      roughness: 0.86,
     });
     // Glowing sinister amber-yellow eyes for stark contrast against storybook fur
     const eyeMat = new THREE.MeshPhysicalMaterial({
@@ -185,7 +390,7 @@ export class CatChaser {
       color: 0xfef8ec,
       map: cerB?.map ?? null,
       normalMap: cerB?.normalMap ?? null,
-      normalScale: new THREE.Vector2(0.12, 0.12),
+      normalScale: new THREE.Vector2(0.08, 0.08),
       emissive: 0x3b3022,
       emissiveIntensity: 0.32,
       roughness: 0.26,
@@ -194,14 +399,14 @@ export class CatChaser {
       clearcoatRoughness: 0.18,
     });
     const collarMat = new THREE.MeshStandardMaterial({
-      color: 0x8d1b20,
+      color: 0xb0282f,
       map: fabB?.map ?? null,
       normalMap: fabB?.normalMap ?? null,
-      normalScale: new THREE.Vector2(0.9, 0.9),
+      normalScale: new THREE.Vector2(0.32, 0.32),
       roughnessMap: fabB?.roughnessMap ?? null,
       aoMap: fabB?.aoMap ?? null,
-      aoMapIntensity: 0.62,
-      roughness: 0.86,
+      aoMapIntensity: 0.24,
+      roughness: 0.88,
     });
     const bellMat = new THREE.MeshStandardMaterial({
       color: 0xd9a638,
@@ -671,16 +876,339 @@ export class CatChaser {
     foreMark.position.set(0, 0.92, -2.02);
     foreMark.scale.set(1.2, 0.72, 0.45);
     this.bakenekoHeadAccessories.add(foreMark);
+  }
+
+  /**
+   * Builds the secret phantom boss inspired by Japanese Noh/Oni masks
+   * and tall floating ink-robed spirit folklore.
+   */
+  private buildProceduralSpirit(): void {
+    const fabB = this.pbr?.bundles.fabric;
+    const cerB = this.pbr?.bundles.ceramic;
+    const metalB = this.pbr?.bundles.metalAged;
+
+    this.spiritGroup = new THREE.Group();
+    this.spiritGroup.name = 'secret_noh_oni_spirit';
+    this.spiritGroup.visible = false;
+    this.root.add(this.spiritGroup);
+
+    // Rich deep sumi-indigo velvet cloak catching moonlight violet sheen
+    const robeMat = new THREE.MeshPhysicalMaterial({
+      color: 0x110c1c,
+      map: fabB?.map ?? null,
+      normalMap: fabB?.normalMap ?? null,
+      normalScale: new THREE.Vector2(0.28, 0.28),
+      roughnessMap: fabB?.roughnessMap ?? null,
+      roughness: 0.9,
+      metalness: 0.0,
+      sheen: 0.95,
+      sheenRoughness: 0.62,
+      sheenColor: new THREE.Color(0x6c58a6),
+      side: THREE.DoubleSide,
+      envMapIntensity: 0.42,
+    });
+    const veilMat = new THREE.MeshStandardMaterial({
+      color: 0x221738,
+      emissive: 0x120921,
+      emissiveIntensity: 0.35,
+      transparent: true,
+      opacity: 0.62,
+      roughness: 0.95,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const cordMat = new THREE.MeshStandardMaterial({
+      color: 0xa81f2b,
+      map: fabB?.map ?? null,
+      roughness: 0.82,
+    });
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xdca842,
+      map: metalB?.map ?? null,
+      roughness: 0.34,
+      metalness: 0.86,
+      envMapIntensity: 1.25,
+    });
+    applyPainterlyShading(robeMat, 'fabric');
+    applyPainterlyShading(cordMat, 'fabric');
+    applyPainterlyShading(goldMat, 'metal');
+
+    // Primary towering bell-shaped flowing ink robe (hovering 0.28 units above ground!)
+    const robeProfile = [
+      new THREE.Vector2(0.0, 6.75),
+      new THREE.Vector2(0.92, 6.62),
+      new THREE.Vector2(1.48, 5.95),
+      new THREE.Vector2(1.62, 5.05),
+      new THREE.Vector2(1.92, 3.8),
+      new THREE.Vector2(2.38, 2.25),
+      new THREE.Vector2(2.75, 0.95),
+      new THREE.Vector2(3.15, 0.28),
+    ];
+    const robeGeo = new THREE.LatheGeometry(robeProfile, 32);
+    this.spiritOuterRobe = new THREE.Mesh(robeGeo, robeMat);
+    this.spiritOuterRobe.scale.set(0.95, 1.0, 1.12);
+    this.spiritOuterRobe.castShadow = true;
+    this.spiritGroup.add(this.spiritOuterRobe);
+
+    // Translucent layered mist skirt billowing slightly wider below
+    const veilProfile = [
+      new THREE.Vector2(1.95, 4.1),
+      new THREE.Vector2(2.45, 2.7),
+      new THREE.Vector2(3.02, 1.25),
+      new THREE.Vector2(3.68, 0.16),
+    ];
+    this.spiritVeilRobe = new THREE.Mesh(new THREE.LatheGeometry(veilProfile, 28), veilMat);
+    this.spiritVeilRobe.scale.set(1.0, 1.0, 1.18);
+    this.spiritGroup.add(this.spiritVeilRobe);
+
+    // Shadowy overhanging cowl hood framing the luminous white mask
+    const hood = new THREE.Mesh(new THREE.SphereGeometry(2.02, 26, 20), robeMat);
+    hood.scale.set(0.98, 1.28, 1.08);
+    hood.position.set(0, 5.15, -0.35);
+    hood.castShadow = true;
+    this.spiritGroup.add(hood);
+
+    // Deep pitch-black void recess directly behind the mask & maw
+    const faceVoidMat = new THREE.MeshBasicMaterial({ color: 0x050208 });
+    const faceVoid = new THREE.Mesh(new THREE.SphereGeometry(1.42, 20, 16), faceVoidMat);
+    faceVoid.scale.set(0.94, 1.32, 0.85);
+    faceVoid.position.set(0, 4.65, -1.25);
+    this.spiritGroup.add(faceVoid);
+
+    // Trailing tattered ink ribbons behind the cloak (+Z local = trailing back)
+    const ribbonAngles = [-0.55, -0.18, 0.18, 0.55];
+    this.spiritRibbons = [];
+    for (let i = 0; i < ribbonAngles.length; i++) {
+      const ang = ribbonAngles[i];
+      const rCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(Math.sin(ang) * 1.4, 4.2 - (i % 2) * 0.4, Math.cos(ang) * 1.55),
+        new THREE.Vector3(Math.sin(ang) * 2.1, 2.7, Math.cos(ang) * 2.55),
+        new THREE.Vector3(Math.sin(ang) * 2.5, 1.55, Math.cos(ang) * 3.85),
+        new THREE.Vector3(Math.sin(ang) * 2.1, 1.15, Math.cos(ang) * 4.85),
+      ]);
+      const rib = new THREE.Mesh(
+        createTaperedTubeGeometry(rCurve, 18, 8, (t) => 0.42 * (1 - t * 0.82)),
+        i % 2 === 0 ? robeMat : veilMat,
+      );
+      this.spiritGroup.add(rib);
+      this.spiritRibbons.push(rib);
+    }
+
+    // Crimson & gold knotted kumihimo shrine cord collar under the mask
+    const collarCord = new THREE.Mesh(new THREE.TorusGeometry(1.52, 0.14, 14, 38), cordMat);
+    collarCord.rotation.x = Math.PI / 2 + 0.22;
+    collarCord.position.set(0, 3.35, -0.78);
+    this.spiritGroup.add(collarCord);
+    for (const side of [-1, 1] as const) {
+      const knotRing = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.06, 10, 18), goldMat);
+      knotRing.position.set(side * 0.42, 3.16, -2.18);
+      this.spiritGroup.add(knotRing);
+    }
+
+    // === HAND-PAINTED NOH / ONI MASK ===
+    this.spiritMaskGroup = new THREE.Group();
+    this.spiritMaskGroup.position.set(0, 4.78, -1.78);
+    this.spiritGroup.add(this.spiritMaskGroup);
+
+    this.spiritMaskTex = createNohOniMaskTexture();
+    const maskMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      map: this.spiritMaskTex,
+      normalMap: cerB?.normalMap ?? null,
+      normalScale: new THREE.Vector2(0.12, 0.12),
+      roughness: 0.34,
+      metalness: 0.02,
+      clearcoat: 0.42,
+      clearcoatRoughness: 0.26,
+      emissive: 0x3b2c1d,
+      emissiveIntensity: 0.24,
+      envMapIntensity: 0.72,
+    });
+    applyPainterlyShading(maskMat, 'default');
+
+    // Elongated sculpted oval Noh mask shell facing -Z (UVs mapped cleanly onto front face!)
+    const maskGeo = new THREE.SphereGeometry(1.38, 32, 26, Math.PI * 0.06, Math.PI * 0.88, 0.12, Math.PI - 0.24);
+    // Rotate so UV center faces -Z local cleanly
+    maskGeo.rotateY(Math.PI);
+    const maskPos = maskGeo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < maskPos.count; i++) {
+      const x = maskPos.getX(i);
+      const y = maskPos.getY(i);
+      const z = maskPos.getZ(i);
+      // Taper gently toward chin for classic elegant Noh-Oni face contour
+      const chinTaper = y < 0 ? 1 - Math.min(0.28, (-y / 1.38) * 0.34) : 1.0;
+      maskPos.setXYZ(i, x * 0.88 * chinTaper, y * 1.24, z * 0.56);
+    }
+    maskGeo.computeVertexNormals();
+    const maskShell = new THREE.Mesh(maskGeo, maskMat);
+    maskShell.castShadow = true;
+    this.spiritMaskGroup.add(maskShell);
+
+    // Subtle dark lacquer backing behind mask rim
+    const maskBack = new THREE.Mesh(new THREE.SphereGeometry(1.16, 20, 16), faceVoidMat);
+    maskBack.scale.set(0.84, 1.18, 0.44);
+    maskBack.position.z = 0.22;
+    this.spiritMaskGroup.add(maskBack);
+
+    // Glowing amber-crimson spirit embers inside the hollow eye sockets
+    const emberMat = new THREE.MeshBasicMaterial({ color: 0xff4c65 });
+    const eyeEmberGeo = new THREE.SphereGeometry(0.14, 12, 10);
+    this.spiritEyeL = new THREE.Mesh(eyeEmberGeo, emberMat);
+    this.spiritEyeL.scale.set(1.5, 0.65, 0.6);
+    this.spiritEyeL.position.set(-0.39, 0.16, -0.78);
+    this.spiritEyeR = new THREE.Mesh(eyeEmberGeo, emberMat);
+    this.spiritEyeR.scale.set(1.5, 0.65, 0.6);
+    this.spiritEyeR.position.set(0.39, 0.16, -0.78);
+    this.spiritMaskGroup.add(this.spiritEyeL, this.spiritEyeR);
+
+    // Sculpted curved Oni horns emerging from mask brow (ivory tip, vermilion root!)
+    const hornMat = new THREE.MeshPhysicalMaterial({
+      color: 0xeed9ba,
+      map: cerB?.map ?? null,
+      roughness: 0.36,
+      clearcoat: 0.35,
+      emissive: 0x3b120e,
+      emissiveIntensity: 0.14,
+    });
+    const hornRingMat = new THREE.MeshStandardMaterial({
+      color: 0xb0212b,
+      roughness: 0.55,
+    });
+    applyPainterlyShading(hornMat, 'default');
+    for (const side of [-1, 1] as const) {
+      const hornCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.58, 1.24, -0.34),
+        new THREE.Vector3(side * 0.92, 1.78, -0.22),
+        new THREE.Vector3(side * 1.12, 2.38, -0.02),
+        new THREE.Vector3(side * 0.96, 2.86, 0.12),
+      ]);
+      const horn = new THREE.Mesh(
+        createTaperedTubeGeometry(hornCurve, 18, 10, (t) => 0.22 * (1 - t * 0.84)),
+        hornMat,
+      );
+      horn.castShadow = true;
+      this.spiritMaskGroup.add(horn);
+
+      const hBand = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.055, 8, 16), hornRingMat);
+      hBand.position.set(side * 0.62, 1.32, -0.32);
+      hBand.rotation.x = Math.PI / 2 - 0.3;
+      hBand.rotation.y = side * 0.45;
+      this.spiritMaskGroup.add(hBand);
+    }
+
+    // === CAVERN-OPENING SPIRIT MAW (below the mask!) ===
+    const mawMat = new THREE.MeshBasicMaterial({ color: 0x4f0716 });
+    const mawToothMat = new THREE.MeshStandardMaterial({
+      color: 0xf4e8d2,
+      emissive: 0x3b2a22,
+      emissiveIntensity: 0.28,
+      roughness: 0.35,
+    });
+    this.spiritJawGroup = new THREE.Group();
+    this.spiritJawGroup.position.set(0, 3.22, -1.52);
+    this.spiritGroup.add(this.spiritJawGroup);
+
+    const mawHollow = new THREE.Mesh(new THREE.SphereGeometry(1.18, 22, 16), mawMat);
+    mawHollow.scale.set(1.06, 0.62, 0.86);
+    mawHollow.position.set(0, -0.25, -0.45);
+    this.spiritJawGroup.add(mawHollow);
+
+    const mawRim = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.18, 12, 26), robeMat);
+    mawRim.scale.set(1.02, 0.62, 0.9);
+    mawRim.position.set(0, -0.22, -0.78);
+    this.spiritJawGroup.add(mawRim);
+
+    const spiritFangGeo = createCurvedFangGeometry(0.46, 0.1);
+    for (const fx of [-0.62, -0.31, 0, 0.31, 0.62]) {
+      const fUp = new THREE.Mesh(spiritFangGeo, mawToothMat);
+      fUp.position.set(fx, 0.22, -1.04);
+      this.spiritJawGroup.add(fUp);
+      const fLo = new THREE.Mesh(spiritFangGeo, mawToothMat);
+      fLo.scale.setScalar(0.85);
+      fLo.rotation.x = Math.PI;
+      fLo.position.set(fx * 0.9, -0.58, -1.02);
+      this.spiritJawGroup.add(fLo);
+    }
+
+    this.spiritMouthAnchor = new THREE.Object3D();
+    this.spiritMouthAnchor.position.set(0, 3.05, -2.05);
+    this.spiritGroup.add(this.spiritMouthAnchor);
+
+    // === BILLOWING SHADOW SLEEVES & REACHING SPIRIT CLAWS ===
+    const clawMat = new THREE.MeshPhysicalMaterial({
+      color: 0xd8d0c4,
+      emissive: 0x3b2c4e,
+      emissiveIntensity: 0.22,
+      roughness: 0.45,
+    });
+    const spiritClawGeo = createCurvedClawGeometry(0.68, 0.085);
+    const makeSleeve = (side: -1 | 1) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 1.65, 3.72, -0.35);
+
+      const sleeve = new THREE.Mesh(
+        new THREE.ConeGeometry(1.18, 3.25, 16, 1, true),
+        robeMat,
+      );
+      sleeve.scale.set(0.72, 1.0, 1.15);
+      sleeve.position.set(side * 0.22, -1.15, -0.85);
+      sleeve.rotation.x = 0.68;
+      sleeve.rotation.z = side * -0.26;
+      sleeve.castShadow = true;
+      pivot.add(sleeve);
+
+      const palm = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 12), faceVoidMat);
+      palm.scale.set(0.9, 0.65, 1.25);
+      palm.position.set(side * 0.28, -2.0, -1.85);
+      pivot.add(palm);
+
+      for (const fi of [-0.24, 0, 0.24]) {
+        const finger = new THREE.Mesh(spiritClawGeo, clawMat);
+        finger.position.set(side * 0.28 + fi, -1.96, -2.18);
+        finger.rotation.x = 0.22;
+        pivot.add(finger);
+      }
+      return pivot;
+    };
+    this.spiritArmL = makeSleeve(-1);
+    this.spiritArmR = makeSleeve(1);
+    this.spiritGroup.add(this.spiritArmL, this.spiritArmR);
+
+    // === 5 ORBITING HITODAMA SPIRIT WISPS (Jade & Lantern Gold) ===
+    const jadeMat = new THREE.MeshBasicMaterial({ color: 0x62ffe0, transparent: true, opacity: 0.85 });
+    const lanternMat = new THREE.MeshBasicMaterial({ color: 0xffc857, transparent: true, opacity: 0.88 });
+    this.spiritWisps = [];
+    for (let i = 0; i < 5; i++) {
+      const m = i % 2 === 0 ? jadeMat : lanternMat;
+      const wisp = new THREE.Mesh(new THREE.SphereGeometry(0.36, 12, 10), m);
+      const tailCone = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.92, 8), m);
+      tailCone.position.y = 0.56;
+      wisp.add(tailCone);
+      this.spiritGroup.add(wisp);
+      this.spiritWisps.push(wisp);
+    }
 
     // Store default cat state cleanly
     this.setVariant('cat');
   }
 
-  /** Switches visual appearance between Black Cat, Jungle Tiger (虎), and Haunted Bakeneko (化け猫) */
+  /** Switches visual appearance between Black Cat, Jungle Tiger (虎), Haunted Bakeneko (化け猫), and Secret Noh-Oni Spirit (仮面の大鬼) */
   public setVariant(variant: ChaserVariant): void {
     this.variant = variant;
+    const isSpirit = variant === 'spirit';
     const isTiger = variant === 'tiger';
     const isBake = variant === 'bakeneko';
+
+    if (this.spiritGroup) {
+      this.spiritGroup.visible = isSpirit;
+    }
+    this.modelGroup.visible = !isSpirit && !this.customGLBGroup;
+    if (this.customGLBGroup) {
+      this.customGLBGroup.visible = !isSpirit;
+    }
+    if (isSpirit) {
+      return;
+    }
 
     // Body fur & features
     if (isTiger) {
@@ -749,9 +1277,12 @@ export class CatChaser {
     this.chompTimer = this.chompDuration;
   }
 
-  /** World position right inside the cat's snapping jaws */
+  /** World position right inside the active chaser's snapping jaws / spirit maw */
   public getMouthWorldPos(out: THREE.Vector3): THREE.Vector3 {
     this.root.updateMatrixWorld(true);
+    if (this.variant === 'spirit') {
+      return this.spiritMouthAnchor.getWorldPosition(out);
+    }
     return this.mouthAnchor.getWorldPosition(out);
   }
 
@@ -873,95 +1404,168 @@ export class CatChaser {
       this.x = THREE.MathUtils.damp(this.x, targetCatX, 4.6, dt);
     }
 
-    // Low stalking predatory gait (facing +Z toward the camera!)
+    // Low stalking predatory gait OR eerie hovering phantom glide (facing +Z toward the camera!)
     const s = Math.sin(this.animTime);
-    const prowlBob = slippery ? Math.abs(s) * 0.14 : Math.abs(s) * 0.24;
-    this.root.position.set(this.x, prowlBob, this.z);
-    this.root.rotation.set(0, Math.PI + skidYaw, s * 0.032 + skidRoll);
-
-    if (this.modelGroup.visible) {
-      this.pawL.rotation.x = s * 0.78;
-      this.pawR.rotation.x = -s * 0.78;
-
-      const danger = THREE.MathUtils.clamp(
-        1 - (this.distanceBehind - CAT_CONFIG.catchDistance) / CAT_CONFIG.dangerRange,
-        0,
-        1,
-      );
-
-      // Default low stalking head & jaw posture — NEGATIVE jawRotX swings lower jaw DOWN open!
-      let headY = 1.88 + Math.abs(s) * 0.08;
-      let headZ = -2.58;
-      let headRotX = 0.08;
-      const basePant = -0.18 - Math.abs(Math.sin(this.animTime * 1.3)) * (0.24 + danger * 0.36);
-      // When lunging close behind ANY mouse at full speed, throw jaws WIDE open to bare fangs!
-      let jawRotX = THREE.MathUtils.lerp(basePant, -1.06, this.preOpenAmount);
-      headRotX = THREE.MathUtils.lerp(headRotX, 0.24, this.preOpenAmount);
-      headZ = THREE.MathUtils.lerp(headZ, -3.05, this.preOpenAmount);
-
-      // Dramatic full-speed Chomp / Swallow animation when devouring a mouse!
-      if (this.chompTimer > 0) {
-        const u = 1 - this.chompTimer / this.chompDuration; // 0 -> 1
-        if (u < 0.42) {
-          // Hold gaping wide-open mouth forward with gleaming fangs visible!
-          const k = u / 0.42;
-          jawRotX = THREE.MathUtils.lerp(-0.92, -1.24, Math.sin(k * Math.PI * 0.5));
-          headZ = THREE.MathUtils.lerp(-2.95, -3.38, k);
-          headY = THREE.MathUtils.lerp(1.88, 1.56, k);
-          headRotX = THREE.MathUtils.lerp(0.18, 0.32, k);
-        } else if (u < 0.68) {
-          // Violent snap shut onto the mouse!
-          const k = (u - 0.42) / 0.26;
-          jawRotX = THREE.MathUtils.lerp(-1.24, -0.02, k);
-          headZ = THREE.MathUtils.lerp(-3.38, -2.72, k);
-          headY = THREE.MathUtils.lerp(1.56, 2.02, k);
-          headRotX = THREE.MathUtils.lerp(0.32, 0.04, k);
-        } else {
-          // Quick running gulp nod back into stalking prowl
-          const k = (u - 0.68) / 0.32;
-          jawRotX = THREE.MathUtils.lerp(-0.02, -0.22, k) - Math.sin(k * Math.PI) * 0.32;
-          headZ = THREE.MathUtils.lerp(-2.72, -2.58, k);
-          headY = THREE.MathUtils.lerp(2.02, 1.88, k);
-          headRotX = THREE.MathUtils.lerp(0.04, 0.08, k);
-        }
-      }
-
-      this.headGroup.position.set(0, headY, headZ);
-      this.headGroup.rotation.set(headRotX, 0, -s * 0.045);
-      this.jawGroup.rotation.x = jawRotX;
-      this.tailGroup.rotation.y = Math.sin(this.animTime * 0.7) * 0.42;
-      this.tailGroup.rotation.z = Math.sin(this.animTime * 0.5) * 0.18;
-      this.bell.rotation.z = Math.sin(this.animTime * 1.4) * 0.42;
-
-      if (this.variant === 'bakeneko') {
-        this.tailSecondGroup.rotation.y = -Math.sin(this.animTime * 0.78 + 0.9) * 0.46;
-        this.tailSecondGroup.rotation.z = Math.cos(this.animTime * 0.52) * 0.2;
-        this.ofudaTag.rotation.z = Math.sin(this.animTime * 1.35) * 0.36;
-        this.ofudaTag.rotation.x = Math.abs(Math.sin(this.animTime * 0.8)) * 0.22;
-        for (let i = 0; i < this.onibiOrbs.length; i++) {
-          const orb = this.onibiOrbs[i];
-          const ang = this.animTime * 0.28 + (i * Math.PI) / 2;
-          const r = 3.6 + Math.sin(this.animTime * 0.6 + i) * 0.45;
-          orb.position.set(
-            Math.cos(ang) * r,
-            2.6 + Math.sin(this.animTime * 0.95 + i * 1.6) * 0.85,
-            -0.6 + Math.sin(ang) * 2.2,
-          );
-          orb.scale.setScalar(0.88 + Math.sin(this.animTime * 2.1 + i) * 0.16);
-        }
-      }
-
-      // Narrow glowing pupils lock menacingly onto the player
-      const eyeOffset = THREE.MathUtils.clamp((playerX - this.x) * 0.05, -0.18, 0.18);
-      this.pupilL.position.x = -0.94 + eyeOffset;
-      this.pupilR.position.x = 0.94 + eyeOffset;
-    }
-
     const danger = THREE.MathUtils.clamp(
       1 - (this.distanceBehind - CAT_CONFIG.catchDistance) / CAT_CONFIG.dangerRange,
       0,
       1,
     );
+
+    if (this.variant === 'spirit') {
+      // Smooth ominous floating glide above the floor
+      const hoverY = 0.24 + Math.sin(this.animTime * 0.48) * 0.28;
+      this.root.position.set(this.x, hoverY, this.z);
+      // Lean ominously forward as closing in on the mice
+      const leanPitch = -0.14 - this.preOpenAmount * 0.14 - (this.chompTimer > 0 ? 0.12 : 0);
+      this.root.rotation.set(leanPitch, Math.PI + skidYaw, Math.sin(this.animTime * 0.36) * 0.045 + skidRoll);
+
+      // Billowing robe sway
+      const robeFlare = 1.0 + Math.sin(this.animTime * 0.65) * 0.038;
+      this.spiritOuterRobe.scale.set(0.95 * robeFlare, 1.0, 1.12 * (2.0 - robeFlare * 0.96));
+      this.spiritVeilRobe.rotation.y = Math.sin(this.animTime * 0.42) * 0.22;
+
+      // Trailing ink ribbons wave gently in the slipstream
+      for (let i = 0; i < this.spiritRibbons.length; i++) {
+        this.spiritRibbons[i].rotation.y = Math.sin(this.animTime * 0.72 + i * 1.1) * 0.14;
+        this.spiritRibbons[i].rotation.x = Math.cos(this.animTime * 0.58 + i * 0.9) * 0.06;
+      }
+
+      // Eerie mask tilt & gaping cavernous maw when lunging / swallowing!
+      let mawScaleY = 0.14 + Math.abs(Math.sin(this.animTime * 0.5)) * 0.24 + danger * 0.32;
+      let maskTiltX = 0.06 + Math.sin(this.animTime * 0.42) * 0.04;
+      let maskY = 4.78 + Math.sin(this.animTime * 0.52) * 0.08;
+      let sleeveReach = 0.15 + this.preOpenAmount * 0.78;
+
+      mawScaleY = THREE.MathUtils.lerp(mawScaleY, 1.28, this.preOpenAmount);
+      maskTiltX = THREE.MathUtils.lerp(maskTiltX, 0.24, this.preOpenAmount);
+
+      if (this.chompTimer > 0) {
+        const u = 1 - this.chompTimer / this.chompDuration;
+        if (u < 0.48) {
+          const k = u / 0.48;
+          mawScaleY = THREE.MathUtils.lerp(1.15, 1.65, Math.sin(k * Math.PI * 0.5));
+          maskTiltX = THREE.MathUtils.lerp(0.2, 0.38, k);
+          maskY = THREE.MathUtils.lerp(4.78, 5.18, k);
+          sleeveReach = 1.05;
+        } else {
+          const k = (u - 0.48) / 0.52;
+          mawScaleY = THREE.MathUtils.lerp(1.65, 0.25, k);
+          maskTiltX = THREE.MathUtils.lerp(0.38, 0.06, k);
+          maskY = THREE.MathUtils.lerp(5.18, 4.78, k);
+          sleeveReach = THREE.MathUtils.lerp(1.05, 0.2, k);
+        }
+      }
+
+      this.spiritMaskGroup.position.y = maskY;
+      this.spiritMaskGroup.rotation.set(maskTiltX, 0, Math.sin(this.animTime * 0.33) * 0.06);
+      this.spiritJawGroup.visible = mawScaleY > 0.22;
+      this.spiritJawGroup.scale.set(0.7 + mawScaleY * 0.32, mawScaleY, 0.8 + mawScaleY * 0.22);
+
+      // Wide kimono sleeves surge forward to snatch prey
+      this.spiritArmL.rotation.x = -0.18 - sleeveReach * 0.72 + Math.sin(this.animTime * 0.6) * 0.06;
+      this.spiritArmL.rotation.z = 0.08 + sleeveReach * 0.22;
+      this.spiritArmR.rotation.x = -0.18 - sleeveReach * 0.72 - Math.sin(this.animTime * 0.6) * 0.06;
+      this.spiritArmR.rotation.z = -0.08 - sleeveReach * 0.22;
+
+      // Glowing embers track the player laterally inside the hollow sockets
+      const eyeOffset = THREE.MathUtils.clamp((playerX - this.x) * 0.04, -0.12, 0.12);
+      this.spiritEyeL.position.x = -0.39 + eyeOffset;
+      this.spiritEyeR.position.x = 0.39 + eyeOffset;
+      const emberPulse = 0.92 + Math.sin(this.animTime * 2.4) * 0.18 + danger * 0.35;
+      this.spiritEyeL.scale.set(1.5 * emberPulse, 0.65 * emberPulse, 0.6);
+      this.spiritEyeR.scale.set(1.5 * emberPulse, 0.65 * emberPulse, 0.6);
+
+      // Orbiting Hitodama wisps
+      for (let i = 0; i < this.spiritWisps.length; i++) {
+        const wisp = this.spiritWisps[i];
+        const ang = this.animTime * 0.24 + (i * Math.PI * 2) / this.spiritWisps.length;
+        const rad = 3.25 + Math.sin(this.animTime * 0.55 + i) * 0.48;
+        wisp.position.set(
+          Math.cos(ang) * rad,
+          3.15 + Math.sin(this.animTime * 0.78 + i * 1.35) * 1.35,
+          Math.sin(ang) * 2.35,
+        );
+        wisp.scale.setScalar(0.84 + Math.sin(this.animTime * 1.9 + i) * 0.16);
+      }
+    } else {
+      const prowlBob = slippery ? Math.abs(s) * 0.14 : Math.abs(s) * 0.24;
+      this.root.position.set(this.x, prowlBob, this.z);
+      this.root.rotation.set(0, Math.PI + skidYaw, s * 0.032 + skidRoll);
+
+      if (this.modelGroup.visible) {
+        this.pawL.rotation.x = s * 0.78;
+        this.pawR.rotation.x = -s * 0.78;
+
+        // Default low stalking head & jaw posture — NEGATIVE jawRotX swings lower jaw DOWN open!
+        let headY = 1.88 + Math.abs(s) * 0.08;
+        let headZ = -2.58;
+        let headRotX = 0.08;
+        const basePant = -0.18 - Math.abs(Math.sin(this.animTime * 1.3)) * (0.24 + danger * 0.36);
+        // When lunging close behind ANY mouse at full speed, throw jaws WIDE open to bare fangs!
+        let jawRotX = THREE.MathUtils.lerp(basePant, -1.06, this.preOpenAmount);
+        headRotX = THREE.MathUtils.lerp(headRotX, 0.24, this.preOpenAmount);
+        headZ = THREE.MathUtils.lerp(headZ, -3.05, this.preOpenAmount);
+
+        // Dramatic full-speed Chomp / Swallow animation when devouring a mouse!
+        if (this.chompTimer > 0) {
+          const u = 1 - this.chompTimer / this.chompDuration; // 0 -> 1
+          if (u < 0.42) {
+            // Hold gaping wide-open mouth forward with gleaming fangs visible!
+            const k = u / 0.42;
+            jawRotX = THREE.MathUtils.lerp(-0.92, -1.24, Math.sin(k * Math.PI * 0.5));
+            headZ = THREE.MathUtils.lerp(-2.95, -3.38, k);
+            headY = THREE.MathUtils.lerp(1.88, 1.56, k);
+            headRotX = THREE.MathUtils.lerp(0.18, 0.32, k);
+          } else if (u < 0.68) {
+            // Violent snap shut onto the mouse!
+            const k = (u - 0.42) / 0.26;
+            jawRotX = THREE.MathUtils.lerp(-1.24, -0.02, k);
+            headZ = THREE.MathUtils.lerp(-3.38, -2.72, k);
+            headY = THREE.MathUtils.lerp(1.56, 2.02, k);
+            headRotX = THREE.MathUtils.lerp(0.32, 0.04, k);
+          } else {
+            // Quick running gulp nod back into stalking prowl
+            const k = (u - 0.68) / 0.32;
+            jawRotX = THREE.MathUtils.lerp(-0.02, -0.22, k) - Math.sin(k * Math.PI) * 0.32;
+            headZ = THREE.MathUtils.lerp(-2.72, -2.58, k);
+            headY = THREE.MathUtils.lerp(2.02, 1.88, k);
+            headRotX = THREE.MathUtils.lerp(0.04, 0.08, k);
+          }
+        }
+
+        this.headGroup.position.set(0, headY, headZ);
+        this.headGroup.rotation.set(headRotX, 0, -s * 0.045);
+        this.jawGroup.rotation.x = jawRotX;
+        this.tailGroup.rotation.y = Math.sin(this.animTime * 0.7) * 0.42;
+        this.tailGroup.rotation.z = Math.sin(this.animTime * 0.5) * 0.18;
+        this.bell.rotation.z = Math.sin(this.animTime * 1.4) * 0.42;
+
+        if (this.variant === 'bakeneko') {
+          this.tailSecondGroup.rotation.y = -Math.sin(this.animTime * 0.78 + 0.9) * 0.46;
+          this.tailSecondGroup.rotation.z = Math.cos(this.animTime * 0.52) * 0.2;
+          this.ofudaTag.rotation.z = Math.sin(this.animTime * 1.35) * 0.36;
+          this.ofudaTag.rotation.x = Math.abs(Math.sin(this.animTime * 0.8)) * 0.22;
+          for (let i = 0; i < this.onibiOrbs.length; i++) {
+            const orb = this.onibiOrbs[i];
+            const ang = this.animTime * 0.28 + (i * Math.PI) / 2;
+            const r = 3.6 + Math.sin(this.animTime * 0.6 + i) * 0.45;
+            orb.position.set(
+              Math.cos(ang) * r,
+              2.6 + Math.sin(this.animTime * 0.95 + i * 1.6) * 0.85,
+              -0.6 + Math.sin(ang) * 2.2,
+            );
+            orb.scale.setScalar(0.88 + Math.sin(this.animTime * 2.1 + i) * 0.16);
+          }
+        }
+
+        // Narrow glowing pupils lock menacingly onto the player
+        const eyeOffset = THREE.MathUtils.clamp((playerX - this.x) * 0.05, -0.18, 0.18);
+        this.pupilL.position.x = -0.94 + eyeOffset;
+        this.pupilR.position.x = 0.94 + eyeOffset;
+      }
+    }
+
     const caught = this.distanceBehind <= CAT_CONFIG.catchDistance;
     return { distance: this.distanceBehind, danger, caught };
   }

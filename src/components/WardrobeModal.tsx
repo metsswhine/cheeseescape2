@@ -60,10 +60,6 @@ export function WardrobeModal({
   // Latest refs so 3D canvas tap callback always sees current state without rebuilding WebGL context
   const progressRef = useRef(progress);
   progressRef.current = progress;
-  const tabRef = useRef(activeTab);
-  tabRef.current = activeTab;
-  const onProgressChangeRef = useRef(onProgressChange);
-  onProgressChangeRef.current = onProgressChange;
   const onPlayEquipRef = useRef(onPlayEquip);
   onPlayEquipRef.current = onPlayEquip;
 
@@ -74,68 +70,11 @@ export function WardrobeModal({
   }, []);
 
   const handleTapMouse = useCallback(() => {
-    const curProg = progressRef.current;
-    const cp = getCostumeProgress(curProg);
-    const owned = cp.ownedIds;
-    const tab = tabRef.current;
-
-    if (owned.length === 0) {
-      sceneRef.current?.triggerChangeEffect();
-      showToast('まだ衣装がありません。「本日のガチャ」でゲットしよう！');
-      return;
-    }
-
-    if (tab !== 'all') {
-      // Cycle owned items in the selected slot (including unequipping -> null at end of cycle)
-      const slotOwned = owned.filter((id) => COSTUME_BY_ID[id]?.slot === tab);
-      if (slotOwned.length === 0) {
-        sceneRef.current?.triggerChangeEffect();
-        showToast(`${SLOT_META[tab].labelJa}をまだ持っていません`);
-        return;
-      }
-      const cycle: (string | null)[] = [...slotOwned, null];
-      const curId = cp.equipped[tab];
-      const idx = cycle.indexOf(curId);
-      const nextId = cycle[(idx + 1) % cycle.length];
-      const nextProg = equipCostumeItem(curProg, tab, nextId);
-      onProgressChangeRef.current(nextProg);
-      onPlayEquipRef.current?.();
-      sceneRef.current?.setCostume(getCostumeProgress(nextProg).equipped, true);
-      showToast(nextId ? `${COSTUME_BY_ID[nextId].nameJa} に着替えた！` : `${SLOT_META[tab].labelJa}を外しました`);
-      return;
-    }
-
-    // "全体" mode: Tap cycles a cute outfit change across all owned slots!
-    let nextProg = curProg;
-    const changedNames: string[] = [];
-    for (const slot of ['hat', 'uniform', 'shoes'] as CostumeSlot[]) {
-      const slotOwned = owned.filter((id) => COSTUME_BY_ID[id]?.slot === slot);
-      if (slotOwned.length === 0) continue;
-      const curId = getCostumeProgress(nextProg).equipped[slot];
-      const candidates = slotOwned.filter((id) => id !== curId);
-      const pool = candidates.length > 0 ? candidates : slotOwned;
-      const pick = pool[Math.floor(Math.random() * pool.length)];
-      if (pick !== curId) {
-        nextProg = equipCostumeItem(nextProg, slot, pick);
-        changedNames.push(COSTUME_BY_ID[pick].nameJa);
-      }
-    }
-
-    if (changedNames.length === 0) {
-      // Only 1 item owned total -> toggle it off/on so every tap responds visibly!
-      const onlyId = owned[0];
-      const onlyDef = COSTUME_BY_ID[onlyId];
-      if (onlyDef) {
-        const isOn = cp.equipped[onlyDef.slot] === onlyId;
-        nextProg = equipCostumeItem(curProg, onlyDef.slot, isOn ? null : onlyId);
-        showToast(isOn ? `${onlyDef.nameJa} を外しました` : `${onlyDef.nameJa} に着替えた！`);
-      }
-    } else {
-      showToast(changedNames.length === 1 ? `${changedNames[0]} に着替えた！` : `コーデチェンジ！（${changedNames.length}点）`);
-    }
-    onProgressChangeRef.current(nextProg);
+    const pose = sceneRef.current?.triggerRandomPose();
     onPlayEquipRef.current?.();
-    sceneRef.current?.setCostume(getCostumeProgress(nextProg).equipped, true);
+    if (pose) {
+      showToast(pose.labelJa);
+    }
   }, [showToast]);
 
   // Mount / dispose dedicated WebGL dressing room
@@ -260,7 +199,7 @@ export function WardrobeModal({
             </div>
           ) : (
             <div className="rounded-full border border-white/15 bg-[#18100b]/70 px-3.5 py-1 text-[11px] font-medium text-[#f1e2cc] backdrop-blur-sm">
-              ねずみをタップして着替え · 横ドラッグで回転
+              ねずみをタップしてポージング · 横ドラッグで回転
             </div>
           )}
         </div>

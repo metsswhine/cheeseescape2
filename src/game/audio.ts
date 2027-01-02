@@ -223,6 +223,37 @@ export class SoundEngine {
     this.playNoiseBurst(0.38, 860, 0.14);
   }
 
+  public playSpiritAppear(): void {
+    // Deep temple gong/taiko boom + haunting wavering Noh flute harmonic
+    this.playTone(82, 48, 1.35, 'sine', 0.34, 0);
+    this.playTone(164, 152, 1.1, 'triangle', 0.18, 0);
+    this.playTone(246, 238, 0.9, 'sine', 0.11, 0.05);
+    this.playTone(587.33, 554.37, 0.68, 'sine', 0.13, 0.18);
+    this.playTone(622.25, 587.33, 0.72, 'triangle', 0.08, 0.42);
+    this.playNoiseBurst(0.55, 520, 0.12);
+  }
+
+  public playSpiritSwallow(): void {
+    // Eerie hollow vacuum whoosh + low resonant thud
+    this.playNoiseBurst(0.28, 420, 0.24);
+    this.playTone(190, 46, 0.42, 'sine', 0.3, 0);
+    this.playTone(340, 120, 0.26, 'triangle', 0.16, 0.08);
+  }
+
+  public playCheeseGaugeReady(): void {
+    const notes = [659.25, 880, 1174.66, 1567.98];
+    notes.forEach((n, idx) => {
+      this.playTone(n, n * 1.015, 0.22, 'triangle', 0.19, idx * 0.05);
+    });
+  }
+
+  public playCheeseGaugeBoost(): void {
+    this.playTone(392, 1046.5, 0.26, 'sawtooth', 0.14, 0);
+    this.playTone(523.25, 1318.5, 0.34, 'triangle', 0.22, 0.04);
+    this.playTone(783.99, 1567.98, 0.28, 'sine', 0.18, 0.1);
+    this.playNoiseBurst(0.26, 2100, 0.1);
+  }
+
   public playCatChomp(): void {
     // Sharp snap + gulp
     this.playNoiseBurst(0.14, 1300, 0.28);

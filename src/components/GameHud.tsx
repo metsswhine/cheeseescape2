@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { ChevronLeft, ChevronRight, ArrowUp, Volume2, VolumeX, Box, Sparkles } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ArrowUp, Volume2, VolumeX, Box, Sparkles, Zap } from 'lucide-react';
 import type { GraphicsPreset, HudSnapshot } from '../game/types';
 import mouseGrayImg from '../assets/images/mouse_closeup_gray_1798362514465.jpg';
 import mouseCreamImg from '../assets/images/mouse_closeup_cream_1798362516567.jpg';
@@ -19,6 +19,7 @@ interface GameHudProps {
   hud: HudSnapshot;
   onHoldDir: (dir: -1 | 0 | 1) => void;
   onJump: () => void;
+  onActivateCheeseBoost: () => void;
   onToggleMute: () => void;
   onOpenModels: () => void;
   onOpenGraphics: () => void;
@@ -42,12 +43,17 @@ export function GameHud({
   hud,
   onHoldDir,
   onJump,
+  onActivateCheeseBoost,
   onToggleMute,
   onOpenModels,
   onOpenGraphics,
 }: GameHudProps) {
   const isReturn = hud.phase === 'return';
   const showControls = hud.gameState === 'outbound' || hud.gameState === 'return';
+  const cheeseGaugeFull = hud.cheeseGaugeCount >= hud.cheeseGaugeMax && !hud.cheeseBoostActive;
+  const cheeseGaugeRatio = hud.cheeseBoostActive
+    ? Math.max(0, Math.min(1, hud.cheeseBoostRemainingSec / Math.max(0.1, hud.cheeseBoostDurationSec)))
+    : Math.max(0, Math.min(1, hud.cheeseGaugeCount / Math.max(1, hud.cheeseGaugeMax)));
 
   // Warm browser image cache so countdown cut-ins appear with zero hitch on frame 1
   useEffect(() => {
@@ -161,16 +167,73 @@ export function GameHud({
             <span className="shrink-0 text-[#ffd043]">チーズ</span>
           </div>
 
+          {/* Compact Cheese Gauge Row (collect 3 cheeses -> speed boost button) */}
+          <div className="mt-1.5 flex items-center gap-2 text-[10px] font-bold">
+            <span className={hud.cheeseBoostActive || cheeseGaugeFull ? 'text-[#ffd54a] shrink-0' : 'text-[#cbb69b] shrink-0'}>
+              チーズゲージ
+            </span>
+            <div className="flex items-center gap-1 shrink-0" aria-label={`チーズ ${hud.cheeseGaugeCount}/${hud.cheeseGaugeMax}`}>
+              {Array.from({ length: hud.cheeseGaugeMax }).map((_, i) => {
+                const filled = hud.cheeseBoostActive || i < hud.cheeseGaugeCount;
+                return (
+                  <svg
+                    key={i}
+                    viewBox="0 0 24 20"
+                    className="h-3.5 w-4 transition-transform duration-150"
+                    style={{ transform: filled ? 'scale(1.08)' : 'scale(0.92)' }}
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M2 16 L12 3 L22 14 L18 18 L2 18 Z"
+                      fill={filled ? '#ffd043' : 'rgba(255,255,255,0.12)'}
+                      stroke={filled ? '#8f5200' : 'rgba(255,255,255,0.22)'}
+                      strokeWidth="1.5"
+                      strokeLinejoin="round"
+                    />
+                    {filled && (
+                      <>
+                        <circle cx="9.5" cy="13.5" r="1.4" fill="#c97b00" />
+                        <circle cx="14.5" cy="11.5" r="1.1" fill="#c97b00" />
+                      </>
+                    )}
+                  </svg>
+                );
+              })}
+            </div>
+            <div className="relative flex-1 h-2 rounded-full bg-white/12 overflow-hidden">
+              <div
+                className="absolute inset-y-0 left-0 rounded-full transition-all duration-100"
+                style={{
+                  width: `${cheeseGaugeRatio * 100}%`,
+                  background: hud.cheeseBoostActive
+                    ? 'linear-gradient(90deg, #ff9900, #ffe156)'
+                    : cheeseGaugeFull
+                      ? 'linear-gradient(90deg, #f5b301, #fff08a)'
+                      : '#f5b301',
+                }}
+              />
+            </div>
+            <span className="font-num shrink-0 min-w-[2.4rem] text-right text-[#ffd54a]">
+              {hud.cheeseBoostActive
+                ? `${hud.cheeseBoostRemainingSec.toFixed(1)}s`
+                : cheeseGaugeFull
+                  ? 'MAX!'
+                  : `${hud.cheeseGaugeCount}/${hud.cheeseGaugeMax}`}
+            </span>
+          </div>
+
           {/* Cat Distance & Gimmick feedback row (only when relevant) */}
           {(hud.catActive || hud.statusTag || (hud.gameState === 'return' && !hud.catActive)) && (
             <div className="mt-1.5 flex items-center justify-between text-[11px] font-bold">
               {hud.catActive ? (
-                <span className={hud.catDanger > 0.55 ? 'text-[#ff7b61]' : 'text-[#f3d4a8]'}>
-                  {hud.stageId === 'jungle'
-                    ? 'トラとの距離'
-                    : hud.stageId === 'oldhouse'
-                      ? '化け猫との距離'
-                      : 'ネコとの距離'}{' '}
+                <span className={hud.catDanger > 0.55 ? 'text-[#ff7b61]' : hud.isSecretBoss ? 'text-[#9fffe8]' : 'text-[#f3d4a8]'}>
+                  {hud.isSecretBoss
+                    ? '仮面の大鬼との距離'
+                    : hud.stageId === 'jungle'
+                      ? 'トラとの距離'
+                      : hud.stageId === 'oldhouse'
+                        ? '化け猫との距離'
+                        : 'ネコとの距離'}{' '}
                   <span className="font-num">{hud.catDistance.toFixed(1)}m</span>
                 </span>
               ) : hud.gameState === 'return' && !hud.catActive ? (
@@ -414,18 +477,37 @@ export function GameHud({
               </button>
             </div>
 
-            <button
-              type="button"
-              aria-label="ジャンプ"
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                onJump();
-              }}
-              className="pointer-events-auto game-btn flex h-14 px-5 items-center justify-center gap-1 rounded-2xl bg-[#f5b301]/90 border border-[#fff2c2]/50 text-[#1f1610] font-bold text-sm shadow-lg"
-            >
-              <ArrowUp className="w-5 h-5" />
-              ジャンプ
-            </button>
+            <div className="pointer-events-auto flex flex-col items-end gap-2.5">
+              {cheeseGaugeFull && (
+                <button
+                  type="button"
+                  aria-label="チーズブースト発動"
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    onActivateCheeseBoost();
+                  }}
+                  className="game-btn flex h-12 px-4 items-center justify-center gap-1.5 rounded-2xl border-2 border-[#fff3b0] text-[#261404] font-black text-sm shadow-[0_6px_22px_rgba(255,196,0,0.58)] active:scale-95 whitespace-nowrap"
+                  style={{
+                    background: 'linear-gradient(135deg, #ffe05c 0%, #ffaa00 100%)',
+                  }}
+                >
+                  <Zap className="w-4 h-4 fill-[#261404]" />
+                  <span>チーズブースト！</span>
+                </button>
+              )}
+              <button
+                type="button"
+                aria-label="ジャンプ"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  onJump();
+                }}
+                className="game-btn flex h-14 px-5 items-center justify-center gap-1 rounded-2xl bg-[#f5b301]/90 border border-[#fff2c2]/50 text-[#1f1610] font-bold text-sm shadow-lg"
+              >
+                <ArrowUp className="w-5 h-5" />
+                ジャンプ
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -46,6 +46,7 @@ export type PBRFamily =
   | 'foliage'
   | 'marble'
   | 'paper'
+  | 'wallpaper'
   | 'glass';
 
 export type PainterlyMode = 'default' | 'fur' | 'fabric' | 'foliage' | 'metal' | 'tile';
@@ -350,61 +351,160 @@ export function applyPainterlyShading(
   const isFabric = mode === 'fabric';
   const isFoliage = mode === 'foliage';
   const isMetal = mode === 'metal';
+  const isTile = mode === 'tile';
 
-  mat.customProgramCacheKey = () => `ce_painterly_v2_${mode}`;
+  mat.customProgramCacheKey = () => `ce_theater_anime_v5_${mode}`;
   mat.onBeforeCompile = (shader) => {
-    const rimStrength = isFur ? 0.21 : isFabric ? 0.11 : isFoliage ? 0.12 : isMetal ? 0.03 : 0.04;
-    const coolShadowLift = isMetal ? 0.025 : isFur ? 0.11 : isFoliage ? 0.09 : 0.075;
+    const bandBlend = isFur ? 0.78 : isMetal ? 0.68 : isFoliage ? 0.78 : isFabric ? 0.76 : 0.8;
+    const shadowPlateau = isFur ? 0.56 : isFoliage ? 0.44 : isMetal ? 0.36 : isFabric ? 0.44 : 0.42;
+    const rimStrength = isFur ? 0.38 : isFabric ? 0.13 : isFoliage ? 0.24 : isMetal ? 0.14 : 0.08;
+    const coolShadowLift = isMetal ? 0.1 : isFur ? 0.15 : isFoliage ? 0.16 : isFabric ? 0.14 : 0.135;
+    const inkEdgeStrength = isFur ? 0.3 : isFabric ? 0.16 : isFoliage ? 0.2 : isMetal ? 0.14 : 0.14;
+    const wobbleAmp = isFur ? 0.022 : isMetal ? 0.022 : isTile ? 0.036 : 0.052;
+
     const rimColor = isFur
-      ? 'vec3(0.98, 0.94, 0.89)'
+      ? 'vec3(1.00, 0.94, 0.84)'
       : isFoliage
-        ? 'vec3(0.84, 0.96, 0.62)'
+        ? 'vec3(0.84, 1.00, 0.46)'
         : isFabric
-          ? 'vec3(0.97, 0.94, 0.90)'
-          : 'vec3(0.97, 0.94, 0.89)';
-    // Preserve each material's true hue instead of a blanket yellow tint
-    const litTint = isMetal
-      ? 'vec3(0.98, 1.00, 1.03)'
+          ? 'vec3(0.98, 0.92, 0.84)'
+          : isMetal
+            ? 'vec3(0.82, 0.94, 1.00)'
+            : 'vec3(1.00, 0.93, 0.82)';
+
+    // Rich material-specific chromatic shadow tints (blue/violet/plum/teal/warm-brown — zero black/gray mud!)
+    const shadowTint = isFur
+      ? 'vec3(0.50, 0.34, 0.54)'       // warm plum-rose shadow on plush characters
       : isFoliage
-        ? 'vec3(0.96, 1.04, 0.93)'
+        ? 'vec3(0.18, 0.44, 0.58)'     // deep botanical teal-indigo leaf shadows
+        : isMetal
+          ? 'vec3(0.26, 0.40, 0.72)'   // crisp cerulean steel shadows
+          : isFabric
+            ? 'vec3(0.38, 0.36, 0.66)' // lush indigo-violet cloth shadows
+            : 'vec3(0.38, 0.36, 0.62)';// grounded cool violet-umber background shadows
+
+    // Distinct per-material sunlit highlight personality (warm/cool split, NO blanket yellow wash!)
+    const litTint = isMetal
+      ? 'vec3(0.92, 1.00, 1.10)'
+      : isFoliage
+        ? 'vec3(0.92, 1.12, 0.82)'
         : isFur
-          ? 'vec3(1.01, 1.00, 0.98)'
-          : 'vec3(1.02, 1.00, 0.97)';
+          ? 'vec3(1.06, 1.00, 0.94)'
+          : 'vec3(1.06, 1.00, 0.93)';
+
+    // Pass world position for organic hand-painted pigment fluctuation
+    if (!shader.vertexShader.includes('vPainterlyWorldPos')) {
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          /* glsl */ `
+          #include <common>
+          varying vec3 vPainterlyWorldPos;
+          `,
+        )
+        .replace(
+          '#include <worldpos_vertex>',
+          /* glsl */ `
+          #include <worldpos_vertex>
+          vPainterlyWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+          `,
+        );
+    }
+
+    if (!shader.fragmentShader.includes('vPainterlyWorldPos')) {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <common>',
+        /* glsl */ `
+        #include <common>
+        varying vec3 vPainterlyWorldPos;
+        `,
+      );
+    }
 
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <lights_fragment_end>',
       /* glsl */ `
       #include <lights_fragment_end>
       {
-        // Feature-film lighting contrast: preserve true material color with crisp cool-shadow separation
+        // --- Final Polish: Theatrical Hand-Painted Cel & Gouache Shading ---
         vec3 pViewDir = normalize(vViewPosition);
+        float pViewDist = length(vViewPosition);
         float pNdotV = clamp(dot(normalize(normal), pViewDir), 0.0, 1.0);
         float pDirectLuma = dot(reflectedLight.directDiffuse, vec3(0.2126, 0.7152, 0.0722));
-        float pShadowZone = 1.0 - smoothstep(0.05, 0.56, pDirectLuma);
 
-        // Soft cool slate-indigo ambient bounce in deep shadow areas (avoids muddy gray/black & blanket yellowing)
-        vec3 pCoolShadowTint = vec3(0.50, 0.56, 0.72);
-        reflectedLight.indirectDiffuse += diffuseColor.rgb * pCoolShadowTint * (pShadowZone * ${coolShadowLift.toFixed(3)});
+        // Lightweight world-space gouache brushstroke modulation (breaks up flat CG walls/floors!)
+        float pBrushA = sin(vPainterlyWorldPos.x * 0.68 + vPainterlyWorldPos.z * 0.52 + sin(vPainterlyWorldPos.y * 0.82) * 1.45);
+        float pBrushB = cos(vPainterlyWorldPos.z * 0.92 - vPainterlyWorldPos.y * 0.64 + pBrushA * 0.75);
+        float pPigmentShift = (pBrushA * 0.58 + pBrushB * 0.42) * ${wobbleAmp.toFixed(3)};
+        vec3 pWashColor = mix(vec3(0.94, 0.96, 1.05), vec3(1.06, 0.99, 0.93), pPigmentShift * 10.5 + 0.5);
 
-        // Gentle material-specific sunlit kiss (metals stay cool silver, foliage stays fresh green, wood stays warm)
-        float pLitMask = smoothstep(0.18, 0.92, pDirectLuma);
-        reflectedLight.directDiffuse *= mix(vec3(1.0), ${litTint}, pLitMask * ${(isMetal ? 0.24 : 0.34).toFixed(3)});
+        // Distinct 3-value anime color planes (deep chromatic shadow / clean rich midtone / crisp sunlit accent)
+        float pMidEdge = 0.30 + pPigmentShift * 0.85;
+        float pStepMid = smoothstep(0.14, pMidEdge, pDirectLuma);
+        float pStepHi = smoothstep(0.54, 0.72, pDirectLuma);
+        float pCelLuma = mix(${shadowPlateau.toFixed(2)}, 0.96, pStepMid);
+        pCelLuma = mix(pCelLuma, 1.24, pStepHi);
 
-        // Soft velvety rim light along curved silhouettes
-        float pRim = pow(1.0 - pNdotV, ${(isFur ? 2.25 : isFoliage ? 2.5 : 3.1).toFixed(2)});
-        float pUpBias = clamp(normal.y * 0.45 + 0.65, 0.28, 1.0);
-        reflectedLight.indirectDiffuse += mix(diffuseColor.rgb, ${rimColor}, ${(isFur ? 0.52 : 0.44).toFixed(2)}) * (pRim * pUpBias * ${rimStrength.toFixed(3)});
+        // Preserve directional light hue while grouping shading into clear animated color planes
+        float pBaseLuma = max(pDirectLuma, 0.002);
+        float pBandRatio = clamp(pCelLuma / max(pBaseLuma, 0.32), 0.36, 1.58);
+        vec3 pQuantizedDiffuse = reflectedLight.directDiffuse * pBandRatio;
+        reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, pQuantizedDiffuse, ${bandBlend.toFixed(2)}) * pWashColor;
+
+        // Chromatic shadow bounce (rich blue/violet/plum/teal shadows — zero gray/black mud!)
+        float pShadowZone = 1.0 - pStepMid;
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * ${shadowTint} * (pShadowZone * ${coolShadowLift.toFixed(3)});
+
+        // Material-specific luminous highlight kiss
+        reflectedLight.directDiffuse *= mix(vec3(1.0), ${litTint}, pStepHi * ${(isMetal ? 0.42 : 0.52).toFixed(2)});
+
+        // Distance-layered art direction: crisp foreground contours, airy cool-slate far depth (ZERO white haze!)
+        float pNearWeight = 1.0 - smoothstep(18.0, 56.0, pViewDist);
+        float pFarWeight = smoothstep(30.0, 102.0, pViewDist);
+
+        // Tighter graphic anime rim-light band along upper silhouettes (strong figure-ground pop on mice!)
+        float pRimBand = smoothstep(0.56, 0.74, 1.0 - pNdotV);
+        float pUpBias = clamp(normal.y * 0.54 + 0.62, 0.22, 1.0);
+        reflectedLight.indirectDiffuse += mix(diffuseColor.rgb, ${rimColor}, ${(isFur ? 0.68 : 0.52).toFixed(2)}) * (pRimBand * pUpBias * ${rimStrength.toFixed(3)} * (0.4 + 0.6 * pNearWeight));
 
         ${isFoliage ? `
-        // Natural fresh-green sunlit leaf translucency
-        reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.72, 0.94, 0.42) * (0.12 * (1.0 - pNdotV));
+        // Vivid sunlit botanical bounce with warm yellow-green edge glow
+        reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.70, 1.04, 0.38) * (0.20 * (1.0 - pNdotV) * (0.6 + 0.4 * pNearWeight));
+        ` : ''}
+
+        ${isMetal ? `
+        // Crisp two-step animated metallic specular sheen
+        float pSpecLuma = dot(reflectedLight.directSpecular, vec3(0.2126, 0.7152, 0.0722));
+        float pSpecBand = mix(0.2, 1.32, smoothstep(0.26, 0.38, pSpecLuma));
+        reflectedLight.directSpecular *= mix(1.0, pSpecBand / max(pSpecLuma, 0.34), 0.64);
         ` : ''}
 
         ${isFur ? `
-        // Kill glossy/rubbery specular highlights so animal coat reads as soft fluffy velvet
-        reflectedLight.directSpecular *= 0.16;
-        reflectedLight.indirectSpecular *= 0.26;
+        // Plush animated-film fur: soft velvety sheen, zero plastic glare!
+        reflectedLight.directSpecular *= 0.05;
+        reflectedLight.indirectSpecular *= 0.08;
+        // Soft sunlit hair-crown highlight wrap (gives gentle directional fluff glow!)
+        float pFluffHi = smoothstep(0.32, 0.78, clamp(normal.y * 0.65 + pDirectLuma * 0.55, 0.0, 1.0));
+        reflectedLight.indirectDiffuse += mix(diffuseColor.rgb, vec3(1.00, 0.96, 0.90), 0.45) * (pFluffHi * 0.11);
+        // Delicate warm peach subsurface cheek/ear translucency
+        float pSubsurf = smoothstep(0.14, 0.86, 1.0 - pNdotV) * (0.38 + 0.62 * clamp(pNdotV + 0.24, 0.0, 1.0));
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.08, 0.70, 0.62) * (0.125 * pSubsurf);
         ` : ''}
+
+        // Subtle warm dark-brown cel-ink contour on grazing silhouettes (crisp near, softer far!)
+        float pInkEdge = smoothstep(0.73, 0.90, 1.0 - pNdotV) * ${inkEdgeStrength.toFixed(3)} * (0.32 + 0.68 * pNearWeight);
+        vec3 pInkTint = vec3(0.20, 0.11, 0.09);
+        reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, pInkTint * diffuseColor.rgb, pInkEdge);
+        reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, pInkTint * diffuseColor.rgb, pInkEdge * 0.86);
+
+        // Crisp theatrical aerial perspective: gently cools distant architecture without milky whiteout!
+        if (pFarWeight > 0.005) {
+          vec3 pTotalLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
+          float pL = dot(pTotalLight, vec3(0.2126, 0.7152, 0.0722));
+          vec3 pAirTint = mix(pTotalLight, vec3(pL) * vec3(0.84, 0.91, 1.04), pFarWeight * 0.28);
+          reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, pAirTint * 0.56, pFarWeight * 0.16);
+          reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, pAirTint * 0.54, pFarWeight * 0.16);
+        }
       }
       `,
     );
@@ -613,70 +713,64 @@ export function createPBRLibrary(renderer: THREE.WebGLRenderer, isSoftwareGl: bo
     };
   });
 
-  // 8. Hand-Painted Gouache Wood / Plaster (cabinets, walls, trim — gentle brushwork + tiny aged paint-chip flecks)
-  const paintedWood = synthesizeBundle(size, maxAniso, 1.35, (u, v, rgb) => {
-    const wash = gouacheDapple(u, v, 4, 1051) * 0.13;
-    const brushFine = fbmPeriodic(u, v, 20, 6, 3, 1069) - 0.5;
-    const chalk = fbmPeriodic(u, v, 14, 14, 2, 1087) - 0.5;
-    const grainUnder = Math.sin((u * 7 + fbmPeriodic(u, v, 3, 3, 2, 1093) * 3.2) * Math.PI * 2) * 0.028;
-    // Sparse delicate paint-peel specks showing warm raw wood undertone
-    const peelNoise = fbmPeriodic(u + 0.17, v + 0.43, 9, 9, 3, 1097);
-    const chipMask = peelNoise > 0.77 ? clamp01((peelNoise - 0.77) / 0.08) * 0.35 : 0;
-
-    const lum = 0.94 + wash + brushFine * 0.075 + chalk * 0.04 + grainUnder - chipMask * 0.18;
-    rgb[0] = lerp(lum * 1.01, lum * 0.96, chipMask);
-    rgb[1] = lerp(lum * 0.995, lum * 0.86, chipMask);
-    rgb[2] = lerp(lum * 0.96, lum * 0.72, chipMask);
+  // 8. Illustrated Gouache Wood / Plaster (rich angled brush strokes, clear warm/cool pigment drift)
+  const paintedWood = synthesizeBundle(size, maxAniso, 0.82, (u, v, rgb) => {
+    const wash = gouacheDapple(u, v, 3, 1051) * 0.19;
+    const brushStroke = fbmPeriodic(u + v * 0.18, v - u * 0.12, 9, 4, 2, 1069) - 0.5;
+    const toneVar = fbmPeriodic(u, v, 2, 2, 2, 1087) - 0.5;
+    const lum = 0.94 + wash + brushStroke * 0.11 + toneVar * 0.07;
+    rgb[0] = lum * (1.03 + toneVar * 0.05);
+    rgb[1] = lum * 1.0;
+    rgb[2] = lum * (0.96 - toneVar * 0.06);
     return {
-      height: 0.5 + brushFine * 0.25 + chalk * 0.16 + wash * 0.4 - chipMask * 0.28,
-      rough: 0.82 + (0.5 - Math.abs(brushFine)) * 0.14 + wash * 0.18 + chipMask * 0.12,
-      ao: 0.94 + wash * 0.22 + chalk * 0.05 - chipMask * 0.18,
+      height: 0.5 + brushStroke * 0.22 + wash * 0.28,
+      rough: 0.88 + wash * 0.1,
+      ao: 0.93 + wash * 0.14,
     };
   });
 
-  // 9. Irregular Hand-Loomed Linen / Cushion Fabric (natural slub variation, zero rigid grid!)
-  const fabric = synthesizeBundle(size, maxAniso, 1.85, (u, v, rgb) => {
-    const warpJ = (fbmPeriodic(u, v, 10, 4, 2, 1007) - 0.5) * 0.04;
-    const weftJ = (fbmPeriodic(u, v, 4, 10, 2, 1013) - 0.5) * 0.04;
-    const warpSlub = fbmPeriodic(u + warpJ, v, 24, 5, 3, 1019);
-    const weftSlub = fbmPeriodic(u, v + weftJ, 5, 24, 3, 1021);
-    const weave = lerp(warpSlub, weftSlub, 0.5);
-    const fuzz = fbmPeriodic(u, v, 22, 22, 3, 1009);
+  // 9. Illustrated Hand-Painted Linen / Cushion Fabric (expressive cross-hatch threads & watercolor warmth)
+  const fabric = synthesizeBundle(size, maxAniso, 1.02, (u, v, rgb) => {
+    const warpJ = (fbmPeriodic(u, v, 6, 3, 2, 1007) - 0.5) * 0.035;
+    const warpSlub = Math.sin((u * 18 + warpJ * 10) * Math.PI * 2) * 0.5 + 0.5;
+    const weftSlub = Math.sin((v * 14 - warpJ * 9) * Math.PI * 2) * 0.5 + 0.5;
+    const cross = lerp(warpSlub, weftSlub, 0.5);
+    const dash = fbmPeriodic(u + v * 0.25, v, 10, 4, 2, 1019) - 0.5;
     const wash = gouacheDapple(u, v, 3, 1031) * 0.14;
 
-    const lum = 0.87 + (weave - 0.5) * 0.18 + (fuzz - 0.5) * 0.09 + wash;
-    rgb[0] = lum * 1.01;
-    rgb[1] = lum * 0.995;
-    rgb[2] = lum * 0.975;
+    const lum = 0.92 + (cross - 0.5) * 0.1 + dash * 0.08 + wash;
+    rgb[0] = lum * (1.015 + dash * 0.03);
+    rgb[1] = lum * 1.0;
+    rgb[2] = lum * (0.98 - dash * 0.03);
     return {
-      height: 0.48 + weave * 0.34 + fuzz * 0.2,
-      rough: 0.9 + (1 - weave) * 0.08 + (fuzz - 0.5) * 0.05,
-      ao: 0.78 + weave * 0.22,
+      height: 0.5 + cross * 0.22 + dash * 0.12,
+      rough: 0.93 + (1 - cross) * 0.05,
+      ao: 0.86 + cross * 0.14,
     };
   });
 
-  // 9b. Artisan Woven Carpet / Runner (organic abrash dye mottling, irregular tufted slub pile, zero checkerboard!)
-  const carpet = synthesizeBundle(size, maxAniso, 1.95, (u, v, rgb) => {
-    // Organic warp/weft drift breaks any tiled repetition across large rugs & runners
-    const driftU = (fbmPeriodic(u, v, 3, 3, 2, 1039) - 0.5) * 0.055;
-    const driftV = (fbmPeriodic(u + 0.31, v + 0.17, 3, 3, 2, 1049) - 0.5) * 0.055;
-    const warpRib = fbmPeriodic(u + driftU, v, 20, 4, 3, 1061);
-    const weftRib = fbmPeriodic(u, v + driftV, 4, 14, 3, 1063);
-    const slub = lerp(warpRib, weftRib, 0.56);
-    const tuft = fbmPeriodic(u + driftU * 0.4, v + driftV * 0.4, 28, 28, 3, 1067);
-    // Natural hand-dyed abrash mottling bands & subtle color pools
-    const abrash = fbmPeriodic(u, v, 2, 6, 3, 1071);
+  // 9b. Illustrated Storybook Woven Carpet / Runner (hand-painted diamond motif, soft abrash dye bands, tactile ribs)
+  const carpet = synthesizeBundle(size, maxAniso, 1.08, (u, v, rgb) => {
+    const driftU = (fbmPeriodic(u, v, 2, 2, 2, 1039) - 0.5) * 0.035;
+    const warpRib = Math.sin((u * 20 + driftU * 8) * Math.PI * 2) * 0.5 + 0.5;
+    const weftRib = fbmPeriodic(u, v + driftU * 0.6, 4, 12, 2, 1063);
+    const slub = lerp(warpRib, weftRib, 0.52);
+    // Subtle hand-painted diamond weave accent (storybook tapestry feel!)
+    const mu = Math.abs(((u * 2) % 1) - 0.5) * 2;
+    const mv = Math.abs(((v * 2) % 1) - 0.5) * 2;
+    const diamond = Math.abs(mu + mv - 0.72);
+    const motif = diamond < 0.11 ? (1 - diamond / 0.11) * 0.14 : 0;
+    const abrash = fbmPeriodic(u, v, 2, 4, 2, 1071);
     const dapple = gouacheDapple(u, v, 3, 1077) * 0.13;
-    const wearMask = Math.max(0, fbmPeriodic(u + 0.42, v + 0.13, 3, 3, 2, 1081) - 0.52) * 1.4;
 
-    const lum = 0.85 + (slub - 0.5) * 0.2 + (tuft - 0.5) * 0.1 + (abrash - 0.5) * 0.12 + dapple + wearMask * 0.04;
-    rgb[0] = lum * (1.02 + (abrash - 0.5) * 0.04);
-    rgb[1] = lum * 0.99;
-    rgb[2] = lum * (0.95 - (abrash - 0.5) * 0.03);
+    const lum = 0.91 + (slub - 0.5) * 0.1 + (abrash - 0.5) * 0.11 + dapple + motif * 0.65;
+    rgb[0] = lum * (1.02 + (abrash - 0.5) * 0.05 + motif * 0.25);
+    rgb[1] = lum * (1.0 - motif * 0.06);
+    rgb[2] = lum * (0.96 - (abrash - 0.5) * 0.04 - motif * 0.22);
     return {
-      height: 0.42 + slub * 0.32 + tuft * 0.28 - wearMask * 0.08,
-      rough: 0.92 + (1 - tuft) * 0.08,
-      ao: 0.76 + slub * 0.16 + tuft * 0.1 - wearMask * 0.04,
+      height: 0.48 + slub * 0.22 + motif * 0.35,
+      rough: 0.94 + (1 - slub) * 0.05,
+      ao: 0.87 + slub * 0.13 - motif * 0.08,
     };
   });
 
@@ -731,54 +825,50 @@ export function createPBRLibrary(renderer: THREE.WebGLRenderer, isSoftwareGl: bo
     };
   });
 
-  // 13. Natural Non-Striped Animal Coat (irregular overlapping short down + soft guard wisps, ZERO corduroy stripes!)
-  const fur = synthesizeBundle(size, maxAniso, 0.92, (u, v, rgb) => {
-    // Mix three non-aligned organic frequencies so UV seams & polar wraps never create carved lines
-    const warpU = (fbmPeriodic(u, v, 4, 4, 2, 1409) - 0.5) * 0.16;
-    const warpV = (fbmPeriodic(u + 0.37, v + 0.21, 4, 4, 2, 1417) - 0.5) * 0.16;
-    // Isotropic downy undercoat (short soft hairs)
-    const down = fbmPeriodic(u + warpU, v + warpV, 16, 16, 3, 1427, 0.54);
-    // Gentle overlapping diagonal tuft layer A (tilted ~25° via periodic blend)
-    const guardA = fbmPeriodic(u * 1.0 + v * 0.5 + warpU, v - warpV, 11, 8, 3, 1451, 0.5);
-    // Counter-tilted soft tuft layer B so no single dominant stripe direction ever emerges
-    const guardB = fbmPeriodic(u - v * 0.5 + warpV + 0.31, v + warpU + 0.17, 9, 12, 3, 1469, 0.5);
-    // Broad natural coat tone variation (gentle dappled mottling)
-    const coatPatch = fbmPeriodic(u, v, 3, 3, 3, 1481);
-    const fineVelvet = fbmPeriodic(u + 0.19, v + 0.43, 28, 28, 2, 1493);
+  // 13. Organic Hand-Painted Animated-Film Fur (irregular layered tuft strokes: short plush down + soft longer guard wisps, ZERO regular stripes!)
+  const fur = synthesizeBundle(size, maxAniso, 0.62, (u, v, rgb) => {
+    // Organic flow warp so strokes follow soft curving tufts instead of straight rows
+    const flowA = (fbmPeriodic(u, v, 3, 3, 2, 1409) - 0.5) * 0.16;
+    const flowB = (fbmPeriodic(u + 0.41, v + 0.27, 4, 4, 2, 1423) - 0.5) * 0.12;
+    const wu = u + flowA;
+    const wv = v + flowB;
 
-    const guardMix = lerp(guardA, guardB, 0.5);
-    const plush = down * 0.44 + guardMix * 0.38 + fineVelvet * 0.18;
-    const patch = 0.95 + (coatPatch - 0.5) * 0.1;
+    // Two mismatched overlapping scales break up any repetition (short plush + scattered longer soft wisps)
+    const shortDown = fbmPeriodic(wu * 0.92 + 0.13, wv * 0.88 + 0.07, 14, 7, 2, 1451);
+    const guardWisp = fbmPeriodic(wu + 0.37, wv * 0.72 + 0.53, 9, 3, 2, 1471);
+    const crossBlend = fbmPeriodic(u + 0.61, v + 0.19, 5, 11, 2, 1483);
+    const tuftPatch = fbmPeriodic(u, v, 3, 3, 2, 1493);
+    const painterlyDapple = gouacheDapple(u, v, 4, 1507) * 0.075;
 
-    // Gentle sunlit-tip / soft-root tonal range (0.89–1.04) — reads as silky touchable fur, never wood-carved!
-    const lum = patch * (0.91 + plush * 0.14);
-    rgb[0] = lum * (1.01 + (plush - 0.5) * 0.02);
+    // Natural organic tuft value (soft warm/cool drift, zero zebra/wood-grain regularity!)
+    const furFlow = lerp(shortDown, lerp(guardWisp, crossBlend, 0.32), 0.42);
+    const clump = (tuftPatch - 0.5) * 0.095;
+    const lum = 0.955 + (furFlow - 0.5) * 0.11 + clump + painterlyDapple;
+
+    // Subtle warm sunlit tip / cool shadow root hue separation
+    rgb[0] = lum * (1.015 + (guardWisp - 0.5) * 0.025);
     rgb[1] = lum * 1.0;
-    rgb[2] = lum * (0.99 - (1 - plush) * 0.015);
+    rgb[2] = lum * (0.985 - (guardWisp - 0.5) * 0.02);
     return {
-      height: 0.42 + plush * 0.42 + coatPatch * 0.16,
-      rough: 0.91 + (1 - plush) * 0.08,
-      ao: 0.84 + plush * 0.16,
+      height: 0.5 + (furFlow - 0.5) * 0.3 + clump * 0.6,
+      rough: 0.93 + (1 - guardWisp) * 0.06,
+      ao: 0.91 + tuftPatch * 0.09 + (furFlow - 0.5) * 0.04,
     };
   });
 
-  // 13b. Extra-Fine Velvety Down Fur (ears, cheeks, muzzle, chest & belly — ultra-soft plush peach fuzz!)
-  const furSoft = synthesizeBundle(size, maxAniso, 0.52, (u, v, rgb) => {
-    const warpU = (fbmPeriodic(u, v, 3, 3, 2, 1501) - 0.5) * 0.12;
-    const warpV = (fbmPeriodic(u + 0.29, v + 0.41, 3, 3, 2, 1507) - 0.5) * 0.12;
-    const velvet = fbmPeriodic(u + warpU, v + warpV, 18, 18, 3, 1513, 0.52);
-    const fluff = fbmPeriodic(u - warpV, v + warpU, 10, 10, 2, 1519);
-    const glow = fbmPeriodic(u, v, 3, 3, 2, 1529);
-
-    const soft = velvet * 0.56 + fluff * 0.44;
-    const lum = 0.95 + (soft - 0.5) * 0.09 + (glow - 0.5) * 0.05;
-    rgb[0] = lum * 1.01;
-    rgb[1] = lum * 0.998;
-    rgb[2] = lum * 0.985;
+  // 13b. Extra-Soft Velvety Down Fur (cheeks, muzzle, chest, belly, outer ears — delicate fine plush planes!)
+  const furSoft = synthesizeBundle(size, maxAniso, 0.34, (u, v, rgb) => {
+    const flow = (fbmPeriodic(u, v, 3, 3, 2, 1517) - 0.5) * 0.12;
+    const down = fbmPeriodic(u + flow, v + flow * 0.6, 11, 8, 2, 1529);
+    const glow = fbmPeriodic(u + 0.29, v + 0.43, 3, 3, 2, 1543);
+    const lum = 0.975 + (glow - 0.5) * 0.055 + (down - 0.5) * 0.045;
+    rgb[0] = lum * 1.012;
+    rgb[1] = lum * 1.0;
+    rgb[2] = lum * 0.992;
     return {
-      height: 0.46 + soft * 0.36 + glow * 0.12,
-      rough: 0.94 + (1 - soft) * 0.05,
-      ao: 0.9 + soft * 0.1,
+      height: 0.5 + (down - 0.5) * 0.18 + (glow - 0.5) * 0.1,
+      rough: 0.96,
+      ao: 0.95 + glow * 0.05,
     };
   });
 
@@ -897,6 +987,32 @@ export function createPBRLibrary(renderer: THREE.WebGLRenderer, isSoftwareGl: bo
     };
   });
 
+  // 19b. Theatrical Hand-Painted Background Wallpaper (chalky plaster gouache strokes + delicate stripes & warm/cool wash)
+  const wallpaper = synthesizeBundle(size, maxAniso, 0.72, (u, v, rgb) => {
+    const macroWash = fbmPeriodic(u, v, 2, 2, 3, 2111) - 0.5;
+    const diagBrush = fbmPeriodic(u + v * 0.35, v - u * 0.22, 6, 3, 3, 2129) - 0.5;
+    const dapple = gouacheDapple(u, v, 3, 2141) * 0.18;
+    // Soft hand-painted vertical damask/stripe variation (subtle like theatrical animated wallpaper)
+    const wobblyU = u + Math.sin(v * Math.PI * 4 + macroWash * 3.0) * 0.012;
+    const stripeWave = Math.sin(wobblyU * Math.PI * 8) * 0.5 + 0.5;
+    const stripe = smoothstepSimple(0.32, 0.68, stripeWave) * 0.095;
+    // Subtle aged-wall watercolor warmth near bottom, airy cool near top
+    const lum = 0.91 + macroWash * 0.11 + diagBrush * 0.09 + dapple - stripe;
+    rgb[0] = lum * (1.02 + macroWash * 0.05 - stripe * 0.24);
+    rgb[1] = lum * (1.002 + stripe * 0.08);
+    rgb[2] = lum * (0.965 - macroWash * 0.05 + stripe * 0.3);
+    return {
+      height: 0.5 + diagBrush * 0.2 + dapple * 0.24 + stripe * 0.34,
+      rough: 0.94 + (macroWash + 0.5) * 0.05,
+      ao: 0.92 + dapple * 0.16 - stripe * 0.2,
+    };
+  });
+
+  function smoothstepSimple(edge0: number, edge1: number, x: number): number {
+    const t = clamp01((x - edge0) / (edge1 - edge0));
+    return t * t * (3 - 2 * t);
+  }
+
   // 20. Optical Glass / Crystal
   const glass = synthesizeBundle(size, maxAniso, 0.32, (u, v, rgb) => {
     const wave = fbmPeriodic(u, v, 6, 6, 2, 2003);
@@ -933,6 +1049,7 @@ export function createPBRLibrary(renderer: THREE.WebGLRenderer, isSoftwareGl: bo
     foliage,
     marble,
     paper,
+    wallpaper,
     glass,
   };
 
@@ -1058,60 +1175,60 @@ function classifyMaterial(matNameRaw: string, existingRough: number, existingMet
     return {
       family: 'skin',
       painterly: 'fabric',
-      roughness: 0.56,
+      roughness: 0.54,
       metalness: 0.0,
-      normalScale: 0.38,
-      aoIntensity: 0.34,
-      envMapIntensity: 0.72,
-      clearcoat: 0.22,
-      clearcoatRoughness: 0.36,
+      normalScale: 0.16,
+      aoIntensity: 0.16,
+      envMapIntensity: 0.65,
+      clearcoat: 0.24,
+      clearcoatRoughness: 0.3,
     };
   }
-  // Ears, paw pads, warm pink skin, mouth: soft velvety matte organic finish (zero rubber!)
+  // Ears, paw pads, warm pink skin, mouth: clean soft animated-character peach-pink!
   if (n.includes('paw') || n.includes('pad') || n.includes('warm pink') || n.includes('mouth')) {
     return {
       family: 'skin',
       painterly: 'fur',
-      roughness: 0.86,
+      roughness: 0.88,
       metalness: 0.0,
-      normalScale: 0.28,
-      aoIntensity: 0.32,
-      envMapIntensity: 0.48,
-      sheen: 0.45,
-      sheenRoughness: 0.72,
-      sheenColor: 0xffe4da,
+      normalScale: 0.1,
+      aoIntensity: 0.12,
+      envMapIntensity: 0.42,
+      sheen: 0.42,
+      sheenRoughness: 0.78,
+      sheenColor: 0xffece6,
     };
   }
-  // Mouse / Cat Fur: plush non-striped velvet coat, soft sheen, zero rubber/wood-carved look!
+  // Mouse / Cat Fur: clean soft stylized character planes (zero noisy bump!)
   if (n.includes('fur') || n.includes('ear shadow') || n.includes('hair') || n.includes('coat')) {
     const isSoftCream = n.includes('cream') || n.includes('cheek') || n.includes('belly') || n.includes('chest') || n.includes('muzzle');
     return {
       family: isSoftCream ? 'furSoft' : 'fur',
       painterly: 'fur',
-      roughness: 0.95,
+      roughness: 0.96,
       metalness: 0.0,
-      normalScale: isSoftCream ? 0.1 : 0.16,
-      aoIntensity: isSoftCream ? 0.12 : 0.18,
-      envMapIntensity: 0.44,
-      sheen: isSoftCream ? 0.72 : 0.64,
-      sheenRoughness: 0.78,
-      sheenColor: 0xfbf5ee,
+      normalScale: isSoftCream ? 0.05 : 0.085,
+      aoIntensity: isSoftCream ? 0.05 : 0.09,
+      envMapIntensity: 0.28,
+      sheen: isSoftCream ? 0.62 : 0.54,
+      sheenRoughness: 0.84,
+      sheenColor: 0xfdf7ee,
     };
   }
   if (n.includes('cheese')) {
     return {
       family: 'cheese',
       painterly: 'default',
-      roughness: 0.62,
+      roughness: 0.66,
       metalness: 0.0,
-      normalScale: 0.82,
-      aoIntensity: 0.48,
-      envMapIntensity: 0.72,
-      clearcoat: 0.08,
-      clearcoatRoughness: 0.42,
-      sheen: 0.42,
-      sheenRoughness: 0.68,
-      sheenColor: 0xffe17d,
+      normalScale: 0.42,
+      aoIntensity: 0.28,
+      envMapIntensity: 0.62,
+      clearcoat: 0.06,
+      clearcoatRoughness: 0.45,
+      sheen: 0.38,
+      sheenRoughness: 0.74,
+      sheenColor: 0xffe485,
     };
   }
   if (n.includes('cork')) {
@@ -1120,73 +1237,67 @@ function classifyMaterial(matNameRaw: string, existingRough: number, existingMet
       painterly: 'default',
       roughness: 0.92,
       metalness: 0.0,
-      normalScale: 0.95,
-      aoIntensity: 0.58,
-      envMapIntensity: 0.46,
+      normalScale: 0.48,
+      aoIntensity: 0.32,
+      envMapIntensity: 0.4,
     };
   }
   if (n.includes('dark walnut') || n.includes('charcoal wood')) {
     return {
       family: 'woodDark',
       painterly: 'default',
-      roughness: 0.66,
-      metalness: 0.02,
-      normalScale: 0.72,
-      aoIntensity: 0.48,
-      envMapIntensity: 0.62,
-      clearcoat: 0.05,
-      clearcoatRoughness: 0.45,
+      roughness: 0.7,
+      metalness: 0.0,
+      normalScale: 0.38,
+      aoIntensity: 0.26,
+      envMapIntensity: 0.5,
     };
   }
   if (n.includes('warm oak floor') || n.includes('floor')) {
     return {
       family: 'wood',
       painterly: 'default',
-      roughness: 0.58,
-      metalness: 0.02,
-      normalScale: 0.66,
-      aoIntensity: 0.46,
-      envMapIntensity: 0.66,
-      clearcoat: 0.08,
-      clearcoatRoughness: 0.36,
+      roughness: 0.66,
+      metalness: 0.0,
+      normalScale: 0.42,
+      aoIntensity: 0.3,
+      envMapIntensity: 0.38,
+      clearcoat: 0.04,
+      clearcoatRoughness: 0.46,
     };
   }
   if (n.includes('honey oak')) {
     return {
       family: 'woodDark',
       painterly: 'default',
-      roughness: 0.62,
-      metalness: 0.02,
-      normalScale: 0.76,
-      aoIntensity: 0.48,
-      envMapIntensity: 0.62,
-      clearcoat: 0.06,
-      clearcoatRoughness: 0.42,
+      roughness: 0.68,
+      metalness: 0.0,
+      normalScale: 0.44,
+      aoIntensity: 0.32,
+      envMapIntensity: 0.38,
     };
   }
   if (n.includes('oak') || n.includes('butcher block') || n.includes('cutting board') || n.includes('maple') || n.includes('wood')) {
     return {
       family: 'wood',
       painterly: 'default',
-      roughness: n.includes('cutting') ? 0.76 : 0.66,
-      metalness: 0.02,
-      normalScale: 0.7,
-      aoIntensity: 0.44,
-      envMapIntensity: 0.6,
-      clearcoat: 0.04,
-      clearcoatRoughness: 0.44,
+      roughness: n.includes('cutting') ? 0.8 : 0.72,
+      metalness: 0.0,
+      normalScale: 0.42,
+      aoIntensity: 0.28,
+      envMapIntensity: 0.36,
     };
   }
   if (n.includes('brass') || n.includes('copper') || n.includes('aged') || n.includes('dark steel') || n.includes('cookware')) {
     return {
       family: 'metalAged',
       painterly: 'metal',
-      roughness: Math.min(0.48, Math.max(0.28, existingRough + 0.08)),
-      metalness: Math.max(0.74, existingMetal),
-      normalScale: 0.58,
-      aoIntensity: 0.44,
-      envMapIntensity: 1.24,
-      anisotropy: 0.4,
+      roughness: Math.min(0.46, Math.max(0.28, existingRough + 0.06)),
+      metalness: Math.max(0.72, existingMetal),
+      normalScale: 0.3,
+      aoIntensity: 0.24,
+      envMapIntensity: 1.16,
+      anisotropy: 0.35,
     };
   }
   if (n.includes('stainless') || n.includes('polished steel') || n.includes('steel') || n.includes('chrome') || n.includes('metal')) {
@@ -1194,37 +1305,37 @@ function classifyMaterial(matNameRaw: string, existingRough: number, existingMet
       family: 'metalBrushed',
       painterly: 'metal',
       roughness: n.includes('polished') ? 0.24 : 0.34,
-      metalness: Math.max(0.82, existingMetal),
-      normalScale: 0.46,
-      aoIntensity: 0.32,
-      envMapIntensity: 1.32,
-      anisotropy: 0.65,
+      metalness: Math.max(0.8, existingMetal),
+      normalScale: 0.26,
+      aoIntensity: 0.2,
+      envMapIntensity: 1.24,
+      anisotropy: 0.5,
     };
   }
   if (n.includes('tile') || n.includes('backsplash')) {
     return {
       family: 'tile',
       painterly: 'tile',
-      roughness: 0.42,
-      metalness: 0.02,
-      normalScale: 0.58,
-      aoIntensity: 0.44,
-      envMapIntensity: 0.82,
-      clearcoat: 0.32,
-      clearcoatRoughness: 0.24,
+      roughness: 0.48,
+      metalness: 0.0,
+      normalScale: 0.34,
+      aoIntensity: 0.26,
+      envMapIntensity: 0.68,
+      clearcoat: 0.22,
+      clearcoatRoughness: 0.28,
     };
   }
   if (n.includes('ceramic') || n.includes('porcelain')) {
     return {
       family: 'ceramic',
       painterly: 'default',
-      roughness: 0.36,
-      metalness: 0.02,
-      normalScale: 0.36,
-      aoIntensity: 0.32,
-      envMapIntensity: 0.86,
-      clearcoat: 0.48,
-      clearcoatRoughness: 0.18,
+      roughness: 0.38,
+      metalness: 0.0,
+      normalScale: 0.2,
+      aoIntensity: 0.18,
+      envMapIntensity: 0.78,
+      clearcoat: 0.42,
+      clearcoatRoughness: 0.2,
     };
   }
   if (n.includes('rug') || n.includes('runner') || n.includes('carpet') || n.includes('race lane')) {
@@ -1233,26 +1344,26 @@ function classifyMaterial(matNameRaw: string, existingRough: number, existingMet
       painterly: 'fabric',
       roughness: 0.96,
       metalness: 0.0,
-      normalScale: 0.56,
-      aoIntensity: 0.42,
-      envMapIntensity: 0.36,
-      sheen: 0.58,
-      sheenRoughness: 0.82,
-      sheenColor: 0xf7f1e8,
+      normalScale: 0.36,
+      aoIntensity: 0.28,
+      envMapIntensity: 0.24,
+      sheen: 0.44,
+      sheenRoughness: 0.88,
+      sheenColor: 0xf7f0e6,
     };
   }
   if (n.includes('fabric') || n.includes('cushion') || n.includes('sack') || n.includes('piping') || n.includes('sofa')) {
     return {
       family: 'fabric',
       painterly: 'fabric',
-      roughness: 0.95,
+      roughness: 0.96,
       metalness: 0.0,
-      normalScale: 0.52,
-      aoIntensity: 0.4,
-      envMapIntensity: 0.38,
-      sheen: 0.64,
-      sheenRoughness: 0.78,
-      sheenColor: 0xf8f3ec,
+      normalScale: 0.34,
+      aoIntensity: 0.28,
+      envMapIntensity: 0.26,
+      sheen: 0.48,
+      sheenRoughness: 0.85,
+      sheenColor: 0xf7f0e6,
     };
   }
   if (n.includes('rubber')) {
@@ -1261,35 +1372,35 @@ function classifyMaterial(matNameRaw: string, existingRough: number, existingMet
       painterly: 'default',
       roughness: 0.88,
       metalness: 0.0,
-      normalScale: 0.58,
-      aoIntensity: 0.36,
-      envMapIntensity: 0.45,
+      normalScale: 0.32,
+      aoIntensity: 0.22,
+      envMapIntensity: 0.4,
     };
   }
   if (n.includes('terracotta') || n.includes('stone') || n.includes('concrete') || n.includes('brick')) {
     return {
       family: 'stone',
       painterly: 'default',
-      roughness: n.includes('terracotta') ? 0.78 : 0.86,
+      roughness: n.includes('terracotta') ? 0.8 : 0.88,
       metalness: 0.0,
-      normalScale: 0.82,
-      aoIntensity: 0.54,
-      envMapIntensity: 0.52,
+      normalScale: 0.42,
+      aoIntensity: 0.3,
+      envMapIntensity: 0.44,
     };
   }
-  // Herbs & plant leaves get veined foliage texture + fresh natural botanical green
+  // Herbs & plant leaves get clean illustrated botanical green
   if (n.includes('herb') || n.includes('plant') || n.includes('leaves') || n.includes('leaf')) {
     return {
       family: 'foliage',
       painterly: 'foliage',
-      roughness: 0.72,
+      roughness: 0.76,
       metalness: 0.0,
-      normalScale: 0.54,
-      aoIntensity: 0.36,
-      envMapIntensity: 0.54,
+      normalScale: 0.32,
+      aoIntensity: 0.2,
+      envMapIntensity: 0.46,
       sheen: 0.28,
-      sheenRoughness: 0.74,
-      sheenColor: 0xaad97a,
+      sheenRoughness: 0.78,
+      sheenColor: 0xb2e87a,
     };
   }
   if (n.includes('tomato') || n.includes('carrot') || n.includes('lemon') || n.includes('fruit') || n.includes('veg')) {
@@ -1297,16 +1408,16 @@ function classifyMaterial(matNameRaw: string, existingRough: number, existingMet
     return {
       family: 'organic',
       painterly: 'default',
-      roughness: isTomato ? 0.44 : 0.56,
+      roughness: isTomato ? 0.46 : 0.58,
       metalness: 0.0,
-      normalScale: 0.46,
-      aoIntensity: 0.36,
-      envMapIntensity: 0.72,
-      clearcoat: isTomato ? 0.28 : 0.12,
-      clearcoatRoughness: 0.28,
-      sheen: isTomato ? 0.28 : undefined,
-      sheenRoughness: isTomato ? 0.65 : undefined,
-      sheenColor: isTomato ? 0xff9a76 : undefined,
+      normalScale: 0.26,
+      aoIntensity: 0.2,
+      envMapIntensity: 0.62,
+      clearcoat: isTomato ? 0.24 : 0.1,
+      clearcoatRoughness: 0.3,
+      sheen: isTomato ? 0.26 : undefined,
+      sheenRoughness: isTomato ? 0.7 : undefined,
+      sheenColor: isTomato ? 0xffa482 : undefined,
     };
   }
   if (n.includes('paper') || n.includes('label') || n.includes('book')) {
@@ -1320,16 +1431,28 @@ function classifyMaterial(matNameRaw: string, existingRough: number, existingMet
       envMapIntensity: 0.44,
     };
   }
-  // Cabinets, walls, trim, warm ivory & kitchen sage -> matte hand-painted gouache wood/plaster!
-  if (n.includes('cabinet') || n.includes('trim') || n.includes('painted') || n.includes('ivory') || n.includes('sage') || n.includes('cream')) {
+  // Walls, plaster & warm ivory get theatrical hand-painted wallpaper/plaster brushwork!
+  if (n.includes('wall') || n.includes('plaster') || n.includes('ivory')) {
+    return {
+      family: 'wallpaper',
+      painterly: 'default',
+      roughness: 0.94,
+      metalness: 0.0,
+      normalScale: 0.36,
+      aoIntensity: 0.32,
+      envMapIntensity: 0.34,
+    };
+  }
+  // Cabinets, trim, sage & cream wood -> matte hand-painted gouache wood!
+  if (n.includes('cabinet') || n.includes('trim') || n.includes('painted') || n.includes('sage') || n.includes('cream')) {
     return {
       family: 'paintedWood',
       painterly: 'default',
-      roughness: 0.78,
+      roughness: 0.82,
       metalness: 0.0,
-      normalScale: 0.42,
-      aoIntensity: 0.38,
-      envMapIntensity: 0.56,
+      normalScale: 0.4,
+      aoIntensity: 0.36,
+      envMapIntensity: 0.38,
     };
   }
   if (n.includes('toy')) {

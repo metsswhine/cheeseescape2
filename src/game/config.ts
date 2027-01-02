@@ -311,6 +311,9 @@ export const COURSE_CONFIG = {
   slowTrapDuration: 1.25,
   turboCheeseFactor: 1.45,
   turboCheeseDuration: 1.35,
+  cheeseGaugeMax: 3,
+  cheeseGaugeBoostFactor: 1.72,
+  cheeseGaugeBoostDuration: 4.0,
   playerHeight: 1.35,
   playerRadius: 0.58,
   cheesePedestalZ: -960,
@@ -342,6 +345,7 @@ export const CAT_CONFIG = {
   lungeBoost: 1.28,
   dangerRange: 17,
   revealDurationSec: 2.35,
+  secretBossChance: 0.30,
 };
 
 /** 4 mice sharing HeroMouse_v2.glb with distinct cloned material tints and AI personalities */

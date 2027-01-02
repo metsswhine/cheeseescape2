@@ -358,6 +358,260 @@ function addTurboCheesePickup(
  *   so runners naturally hug the winding S-curve across the living room!
  * - Populates speed boost pads, turbo cheeses, spring pads, toy balls, toy blocks, and fan!
  */
+/** Hand-painted theatrical Japanese animated sky view (cumulus clouds, cerulean zenith, distant hills) */
+function createPaintedSkyTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d')!;
+
+  // Luminous cerulean-to-warm-horizon sky gradient
+  const sky = ctx.createLinearGradient(0, 0, 0, 512);
+  sky.addColorStop(0.0, '#3f86d6');
+  sky.addColorStop(0.38, '#6bb1ea');
+  sky.addColorStop(0.7, '#b2e0f6');
+  sky.addColorStop(0.86, '#fff0d6');
+  sky.addColorStop(1.0, '#99c98c');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Soft sunlit glow upper-left
+  const sun = ctx.createRadialGradient(130, 140, 8, 130, 140, 190);
+  sun.addColorStop(0, 'rgba(255, 250, 224, 0.92)');
+  sun.addColorStop(0.32, 'rgba(255, 238, 188, 0.42)');
+  sun.addColorStop(1, 'rgba(255, 238, 188, 0)');
+  ctx.fillStyle = sun;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Sculpted painterly cumulus clouds (warm cream sunlit tops + soft periwinkle undersides)
+  const drawCloud = (cx: number, cy: number, s: number) => {
+    const puffs = [
+      [-65, 16, 44], [-25, -4, 58], [26, -16, 66], [76, 8, 48], [112, 22, 34],
+      [-32, 26, 46], [28, 28, 52],
+    ];
+    // Cool lavender-blue cloud shadow base
+    ctx.fillStyle = 'rgba(136, 174, 218, 0.88)';
+    for (const [ox, oy, r] of puffs) {
+      ctx.beginPath();
+      ctx.arc(cx + ox * s, cy + (oy + 10) * s, r * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Bright warm ivory cloud sunlit crowns
+    ctx.fillStyle = 'rgba(255, 252, 242, 0.96)';
+    for (const [ox, oy, r] of puffs) {
+      ctx.beginPath();
+      ctx.arc(cx + ox * s - 4 * s, cy + oy * s - 5 * s, r * s * 0.92, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
+  drawCloud(310, 255, 0.95);
+  drawCloud(110, 320, 0.72);
+  drawCloud(430, 170, 0.56);
+
+  // Soft distant layered green hills at the window sill horizon
+  ctx.fillStyle = '#5e9678';
+  ctx.beginPath();
+  ctx.moveTo(0, 442);
+  ctx.quadraticCurveTo(130, 385, 275, 424);
+  ctx.quadraticCurveTo(405, 456, 512, 396);
+  ctx.lineTo(512, 512);
+  ctx.lineTo(0, 512);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#4e8a4e';
+  ctx.beginPath();
+  ctx.moveTo(0, 466);
+  ctx.quadraticCurveTo(175, 412, 330, 454);
+  ctx.quadraticCurveTo(445, 480, 512, 434);
+  ctx.lineTo(512, 512);
+  ctx.lineTo(0, 512);
+  ctx.closePath();
+  ctx.fill();
+
+  // Warm sunlit tree canopy dabs
+  const trees = [[42, 458, 28], [86, 464, 22], [385, 462, 32], [442, 454, 26], [486, 448, 30]];
+  for (const [tx, ty, tr] of trees) {
+    ctx.fillStyle = '#3d6f3d';
+    ctx.beginPath();
+    ctx.arc(tx, ty + 6, tr, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#7bb44e';
+    ctx.beginPath();
+    ctx.arc(tx - 4, ty - 4, tr * 0.76, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Hand-painted pastoral gouache wall painting (multiple original motifs) */
+function createStorybookPaintingTexture(variant: number): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 192;
+  const ctx = c.getContext('2d')!;
+
+  if (variant % 3 === 0) {
+    // Pastoral hillside meadow with golden cottage
+    const g = ctx.createLinearGradient(0, 0, 0, 192);
+    g.addColorStop(0, '#5aa2dd');
+    g.addColorStop(0.55, '#cde8f4');
+    g.addColorStop(1, '#fff0cc');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 192);
+    ctx.fillStyle = '#fff9ec';
+    ctx.beginPath();
+    ctx.arc(178, 52, 22, 0, Math.PI * 2);
+    ctx.arc(204, 48, 28, 0, Math.PI * 2);
+    ctx.arc(154, 58, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#5c9466';
+    ctx.beginPath();
+    ctx.moveTo(0, 132);
+    ctx.quadraticCurveTo(90, 92, 256, 138);
+    ctx.lineTo(256, 192);
+    ctx.lineTo(0, 192);
+    ctx.fill();
+    ctx.fillStyle = '#7bb04c';
+    ctx.beginPath();
+    ctx.moveTo(0, 152);
+    ctx.quadraticCurveTo(160, 118, 256, 160);
+    ctx.lineTo(256, 192);
+    ctx.lineTo(0, 192);
+    ctx.fill();
+    // Little terracotta-roof cottage
+    ctx.fillStyle = '#f5e8cf';
+    ctx.fillRect(108, 122, 34, 24);
+    ctx.fillStyle = '#c84b36';
+    ctx.beginPath();
+    ctx.moveTo(100, 124);
+    ctx.lineTo(125, 102);
+    ctx.lineTo(150, 124);
+    ctx.fill();
+    ctx.fillStyle = '#e0a938';
+    ctx.fillRect(122, 130, 8, 10);
+  } else if (variant % 3 === 1) {
+    // Sunlit Mediterranean sea & red-sailed boat
+    const g = ctx.createLinearGradient(0, 0, 0, 192);
+    g.addColorStop(0, '#4482c8');
+    g.addColorStop(0.55, '#9ed4ef');
+    g.addColorStop(0.56, '#2b74a6');
+    g.addColorStop(1, '#1d5682');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 192);
+    ctx.fillStyle = 'rgba(255,244,205,0.45)';
+    for (let i = 0; i < 6; i++) {
+      ctx.fillRect(92 + i * 6, 116 + i * 11, 56 - i * 4, 4);
+    }
+    ctx.fillStyle = '#e8dfc9';
+    ctx.beginPath();
+    ctx.moveTo(128, 122);
+    ctx.lineTo(132, 74);
+    ctx.lineTo(164, 118);
+    ctx.fill();
+    ctx.fillStyle = '#b94132';
+    ctx.beginPath();
+    ctx.moveTo(106, 122);
+    ctx.lineTo(168, 122);
+    ctx.lineTo(156, 136);
+    ctx.lineTo(118, 136);
+    ctx.fill();
+  } else {
+    // Warm still-life bouquet in sage vase
+    ctx.fillStyle = '#efe0c4';
+    ctx.fillRect(0, 0, 256, 192);
+    ctx.fillStyle = '#8b5e3c';
+    ctx.fillRect(0, 148, 256, 44);
+    ctx.fillStyle = '#4f7f78';
+    ctx.beginPath();
+    ctx.ellipse(128, 134, 34, 28, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(114, 96, 28, 20);
+    const blooms = [
+      [104, 80, '#d94d3f'], [134, 66, '#e8b63a'], [158, 86, '#e07a5f'],
+      [118, 92, '#f5ebd8'], [144, 96, '#d94d3f'],
+    ] as const;
+    for (const [bx, by, col] of blooms) {
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(bx, by, 16, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#4f8540';
+    ctx.beginPath();
+    ctx.ellipse(88, 98, 18, 8, -0.5, 0, Math.PI * 2);
+    ctx.ellipse(166, 106, 18, 8, 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Soft watercolor frame vignette inside canvas mat
+  ctx.strokeStyle = 'rgba(248, 240, 224, 0.85)';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(5, 5, 246, 182);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Soft warm sunlight window patch projected delicately onto floors/counters */
+function createWindowLightPatchTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, 256, 256);
+
+  const panes = [
+    [22, 22, 98, 98],
+    [136, 22, 98, 98],
+    [22, 136, 98, 98],
+    [136, 136, 98, 98],
+  ];
+  ctx.filter = 'blur(8px)';
+  ctx.fillStyle = 'rgba(255, 236, 182, 0.65)';
+  for (const [x, y, w, h] of panes) {
+    ctx.fillRect(x, y, w, h);
+  }
+  ctx.filter = 'none';
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Cozy hand-painted red & cream checkered kitchen dish towel texture */
+function createCheckeredTowelTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#f5ebd8';
+  ctx.fillRect(0, 0, 128, 128);
+  const step = 32;
+  for (let y = 0; y < 4; y++) {
+    for (let x = 0; x < 4; x++) {
+      if ((x + y) % 2 === 0) {
+        ctx.fillStyle = 'rgba(196, 62, 52, 0.72)';
+        ctx.fillRect(x * step, y * step, step, step);
+      } else if (x % 2 === 0) {
+        ctx.fillStyle = 'rgba(196, 62, 52, 0.28)';
+        ctx.fillRect(x * step, y * step, step, step);
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function buildLivingRoomFromGLB(
   group: THREE.Group,
   courseGLTF: GLTF,
@@ -453,6 +707,39 @@ function buildLivingRoomFromGLB(
   enhanceGLBMaterials(model, textures.pbr);
 
   // World-space un-stretched UVs on carpet runner, area rug, oak floor & walls so weaves/planks never tile rigidly
+  const livingArtTextures: THREE.Texture[] = [];
+  const livingSkyTex = createPaintedSkyTexture();
+  const livingLightPatchTex = createWindowLightPatchTexture();
+  const livingPaintTex0 = createStorybookPaintingTexture(0);
+  const livingPaintTex1 = createStorybookPaintingTexture(1);
+  const livingPaintTex2 = createStorybookPaintingTexture(2);
+  livingArtTextures.push(livingSkyTex, livingLightPatchTex, livingPaintTex0, livingPaintTex1, livingPaintTex2);
+
+  const livingSkyMat = new THREE.MeshBasicMaterial({
+    map: livingSkyTex,
+    color: 0xffffff,
+    fog: false,
+  });
+  const livingCurtainMat = new THREE.MeshPhysicalMaterial({
+    color: 0xfff5e4,
+    map: textures.pbr.bundles.fabric.map,
+    normalMap: textures.pbr.bundles.fabric.normalMap,
+    normalScale: new THREE.Vector2(0.18, 0.18),
+    roughness: 0.94,
+    sheen: 0.55,
+    sheenRoughness: 0.85,
+    sheenColor: new THREE.Color(0xfff8ec),
+    emissive: 0xffdcae,
+    emissiveIntensity: 0.08,
+    side: THREE.DoubleSide,
+  });
+  applyPainterlyShading(livingCurtainMat, 'fabric');
+
+  let wallPicIdx = 0;
+  let windowGlassMesh: THREE.Mesh | null = null;
+  let windowFrameMesh: THREE.Mesh | null = null;
+  const sideWallMeshes: THREE.Mesh[] = [];
+
   model.traverse((obj) => {
     if (!(obj as THREE.Mesh).isMesh) return;
     const mesh = obj as THREE.Mesh;
@@ -465,7 +752,48 @@ function buildLivingRoomFromGLB(
     } else if (nm.includes('entire living room floor')) {
       ensureBoxProjectedUVs(mesh.geometry, 6.2, true);
     } else if (nm.includes('side wall') || nm.includes('far end wall')) {
-      ensureBoxProjectedUVs(mesh.geometry, 5.4, true);
+      ensureBoxProjectedUVs(mesh.geometry, 6.8, true);
+      sideWallMeshes.push(mesh);
+      // Enrich walls with hand-painted wallpaper brush texture & subtle warm plaster variation
+      if (mesh.material instanceof THREE.MeshStandardMaterial) {
+        const wMat = mesh.material.clone();
+        wMat.map = textures.pbr.bundles.wallpaper.map;
+        wMat.normalMap = textures.pbr.bundles.wallpaper.normalMap;
+        wMat.normalScale.set(0.32, 0.32);
+        wMat.roughness = 0.94;
+        if (nm.includes('left side wall')) wMat.color.lerp(new THREE.Color(0xdad0b8), 0.44);
+        else if (nm.includes('right side wall')) wMat.color.lerp(new THREE.Color(0xc4d5ca), 0.44);
+        else wMat.color.lerp(new THREE.Color(0xd0c6dc), 0.4);
+        applyPainterlyShading(wMat, 'default');
+        mesh.material = wMat;
+      }
+    } else if (nm.includes('large window glass')) {
+      windowGlassMesh = mesh;
+      mesh.material = livingSkyMat;
+    } else if (nm.includes('large window frame')) {
+      windowFrameMesh = mesh;
+    } else if (nm.includes('wall picture') && !nm.includes('frame')) {
+      const pTex = [livingPaintTex0, livingPaintTex1, livingPaintTex2][wallPicIdx % 3];
+      wallPicIdx++;
+      const pMat = new THREE.MeshStandardMaterial({
+        map: pTex,
+        roughness: 0.86,
+        metalness: 0.0,
+      });
+      applyPainterlyShading(pMat, 'default');
+      mesh.material = pMat;
+    } else if (mesh.material instanceof THREE.MeshStandardMaterial) {
+      // Deepen theatrical color harmony on hero living-room soft furnishings (richer sage, mustard, terracotta, rug)
+      const mn = (mesh.material.name || '').toLowerCase();
+      if (mn.includes('sofa sage')) {
+        mesh.material.color.setHex(0x3f7564);
+      } else if (mn.includes('mustard')) {
+        mesh.material.color.setHex(0xd99220);
+      } else if (mn.includes('terracotta')) {
+        mesh.material.color.setHex(0xbd4c2e);
+      } else if (mn.includes('area rug')) {
+        mesh.material.color.lerp(new THREE.Color(0x386378), 0.42);
+      }
     }
   });
 
@@ -486,9 +814,9 @@ function buildLivingRoomFromGLB(
   };
   const sharedContactMat = new THREE.MeshBasicMaterial({
     map: textures.contactShadow,
-    color: 0x221b18,
+    color: 0x1f1517,
     transparent: true,
-    opacity: 0.34,
+    opacity: 0.46,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -1,
@@ -851,6 +1179,81 @@ function buildLivingRoomFromGLB(
   }
   void floorY;
 
+  // Sheer sunlit linen curtains flanking the giant living room window + warm window sunlight pools on floor!
+  if (windowFrameMesh || windowGlassMesh) {
+    const wb = new THREE.Box3().setFromObject((windowFrameMesh ?? windowGlassMesh)!);
+    const ws = wb.getSize(new THREE.Vector3());
+    const wc = wb.getCenter(new THREE.Vector3());
+    const curtainH = Math.max(8, ws.y * 1.06);
+    const curtainW = Math.max(2.4, Math.max(ws.x, ws.z) * 0.22);
+    const alongZ = ws.z > ws.x;
+    const cGeo = new THREE.PlaneGeometry(curtainW, curtainH, 6, 4);
+    const cPos = cGeo.attributes.position;
+    for (let i = 0; i < cPos.count; i++) {
+      const px = cPos.getX(i);
+      const py = cPos.getY(i);
+      // Soft theatrical cloth folds & gentle breeze flare
+      const wave = Math.sin((px / curtainW) * Math.PI * 5) * 0.28 + Math.sin((py / curtainH) * Math.PI) * 0.14;
+      cPos.setZ(i, wave);
+    }
+    cGeo.computeVertexNormals();
+    const inwardSign = wc.x < 0 ? 1 : -1;
+    for (const end of [-1, 1] as const) {
+      const curtain = new THREE.Mesh(cGeo, livingCurtainMat);
+      if (alongZ) {
+        curtain.position.set(wc.x + inwardSign * 0.65, wc.y, wc.z + end * (ws.z * 0.44));
+        curtain.rotation.y = inwardSign > 0 ? Math.PI / 2 : -Math.PI / 2;
+      } else {
+        curtain.position.set(wc.x + end * (ws.x * 0.44), wc.y, wc.z + 0.65);
+      }
+      group.add(curtain);
+    }
+
+    // Soft warm sunlight mullion patches cast diagonally onto the living room floor from the window
+    const patchMat = new THREE.MeshBasicMaterial({
+      map: livingLightPatchTex,
+      color: 0xffe49e,
+      transparent: true,
+      opacity: 0.19,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+    });
+    const patchGeo = new THREE.PlaneGeometry(14, 18);
+    patchGeo.rotateX(-Math.PI / 2);
+    for (let p = 0; p < 3; p++) {
+      const pz = -courseLength * (0.18 + p * 0.26);
+      const patch = new THREE.Mesh(patchGeo, patchMat);
+      patch.position.set(getCenterX(pz) + (wc.x < 0 ? -2.2 : 2.2), 0.024, pz);
+      patch.rotation.y = wc.x < 0 ? 0.28 : -0.28;
+      group.add(patch);
+    }
+  }
+
+  // Hand-painted wooden wainscoting dado rail along side walls for rich animated interior architecture
+  if (sideWallMeshes.length > 0) {
+    const dadoMat = new THREE.MeshStandardMaterial({
+      color: 0x6b452c,
+      map: b.woodDark.map,
+      normalMap: b.woodDark.normalMap,
+      normalScale: new THREE.Vector2(0.38, 0.38),
+      roughness: 0.78,
+    });
+    applyPainterlyShading(dadoMat, 'default');
+    for (const sw of sideWallMeshes) {
+      const nm = norm(sw.name || '');
+      if (nm.includes('far end wall')) continue;
+      const sb = new THREE.Box3().setFromObject(sw);
+      const ss = sb.getSize(new THREE.Vector3());
+      const sc = sb.getCenter(new THREE.Vector3());
+      const inward = sc.x < 0 ? 1 : -1;
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.65, ss.z), dadoMat);
+      rail.position.set(sc.x + inward * (ss.x * 0.5 + 0.12), livingFloorY + 6.2, sc.z);
+      group.add(rail);
+    }
+  }
+
   // Add shared Speed Boost Pads, Turbo Mini-Cheeses, and living-room themed obstacles along the curve!
   const boostTex = createBoostPadTexture(false);
   const boostTexReturn = createBoostPadTexture(true);
@@ -1175,6 +1578,7 @@ function buildLivingRoomFromGLB(
       boostTex.dispose();
       boostTexReturn.dispose();
       boostMat.dispose();
+      livingArtTextures.forEach((t) => t.dispose());
     },
   };
 }
@@ -1291,11 +1695,94 @@ function buildDetailedKitchenFromGLB(
   // Upgrade flat untextured GLB materials with seamless PBR normal/roughness/AO/clearcoat maps
   enhanceGLBMaterials(model, textures.pbr);
 
+  const k2ArtTextures: THREE.Texture[] = [];
+  const k2SkyTex = createPaintedSkyTexture();
+  const k2LightPatchTex = createWindowLightPatchTexture();
+  const k2TowelTex = createCheckeredTowelTexture();
+  k2ArtTextures.push(k2SkyTex, k2LightPatchTex, k2TowelTex);
+
+  const k2TilePalette = [0xf0e4ca, 0xd3e5d7, 0xf2dfb8, 0xd4e0eb];
+  let k2TileIdx = 0;
+  let k2BackWallMesh: THREE.Mesh | null = null;
   model.traverse((obj) => {
-    if ((obj as THREE.Mesh).isMesh) {
-      obj.receiveShadow = true;
+    if (!(obj as THREE.Mesh).isMesh) return;
+    const mesh = obj as THREE.Mesh;
+    mesh.receiveShadow = true;
+    const nm = norm(mesh.name || '');
+    if (nm.includes('back kitchen wall')) {
+      k2BackWallMesh = mesh;
+      ensureBoxProjectedUVs(mesh.geometry, 6.6, true);
+      if (mesh.material instanceof THREE.MeshStandardMaterial) {
+        const wMat = mesh.material.clone();
+        wMat.map = textures.pbr.bundles.wallpaper.map;
+        wMat.normalMap = textures.pbr.bundles.wallpaper.normalMap;
+        wMat.normalScale.set(0.32, 0.32);
+        wMat.color.lerp(new THREE.Color(0xded1b8), 0.46);
+        applyPainterlyShading(wMat, 'default');
+        mesh.material = wMat;
+      }
+    } else if (nm.includes('backsplash') && mesh.material instanceof THREE.MeshStandardMaterial) {
+      if ((mesh.material.name || '').toLowerCase().includes('cream')) {
+        const tMat = mesh.material.clone();
+        tMat.color.setHex(k2TilePalette[k2TileIdx % k2TilePalette.length]);
+        applyPainterlyShading(tMat, 'tile');
+        mesh.material = tMat;
+        k2TileIdx++;
+      }
     }
   });
+
+  // Sunlit painted window, draped checkered towel & soft floor light pools in Detailed Kitchen
+  if (k2BackWallMesh) {
+    const kb = new THREE.Box3().setFromObject(k2BackWallMesh);
+    const kc = kb.getCenter(new THREE.Vector3());
+    const winW = 14;
+    const winH = 9.5;
+    const winGroup = new THREE.Group();
+    winGroup.position.set(kc.x, kb.max.y - winH * 0.72, kb.max.z + 0.25);
+    const skyPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(winW, winH),
+      new THREE.MeshBasicMaterial({ map: k2SkyTex, fog: false }),
+    );
+    winGroup.add(skyPlane);
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0xf4ecdc, roughness: 0.78 });
+    applyPainterlyShading(frameMat, 'default');
+    const barH = new THREE.Mesh(new THREE.BoxGeometry(winW + 0.8, 0.45, 0.45), frameMat);
+    const barV = new THREE.Mesh(new THREE.BoxGeometry(0.45, winH + 0.8, 0.45), frameMat);
+    barH.position.z = 0.16;
+    barV.position.z = 0.16;
+    winGroup.add(barH, barV);
+    const k2TowelMat = new THREE.MeshPhysicalMaterial({
+      map: k2TowelTex,
+      roughness: 0.94,
+      sheen: 0.42,
+      side: THREE.DoubleSide,
+    });
+    applyPainterlyShading(k2TowelMat, 'fabric');
+    const k2Towel = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 3.0), k2TowelMat);
+    k2Towel.position.set(winW * 0.56, -winH * 0.25, 0.45);
+    winGroup.add(k2Towel);
+    group.add(winGroup);
+  }
+  const k2PatchMat = new THREE.MeshBasicMaterial({
+    map: k2LightPatchTex,
+    color: 0xffe092,
+    transparent: true,
+    opacity: 0.16,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+  });
+  const k2PatchGeo = new THREE.PlaneGeometry(13, 16);
+  k2PatchGeo.rotateX(-Math.PI / 2);
+  for (let p = 0; p < 3; p++) {
+    const pz = -courseLength * (0.2 + p * 0.28);
+    const patch = new THREE.Mesh(k2PatchGeo, k2PatchMat);
+    patch.position.set(getCenterX(pz) - 1.5, 0.025, pz);
+    patch.rotation.y = 0.24;
+    group.add(patch);
+  }
 
   // Shared Speed Boost Pads (turn into red reverse slow traps on return!)
   const boostTex = createBoostPadTexture(false);
@@ -1648,6 +2135,7 @@ function buildDetailedKitchenFromGLB(
       hurdleMat.dispose();
       bladeMat.dispose();
       windMat.dispose();
+      k2ArtTextures.forEach((t) => t.dispose());
     },
   };
 }
@@ -1821,7 +2309,18 @@ function buildFromGLB(
   // Upgrade flat untextured GLB materials into warm hand-painted PBR surfaces
   enhanceGLBMaterials(model, textures.pbr);
 
-  // Give main race floor crisp world-space square tiles & un-stretched grain on large walls/platforms
+  // Give main race floor crisp world-space square tiles, hand-painted wallpaper on back wall & kiln-varied backsplash tiles
+  const kitchenArtTextures: THREE.Texture[] = [];
+  const kSkyTex = createPaintedSkyTexture();
+  const kPatchTex = createWindowLightPatchTexture();
+  const kTowelTex = createCheckeredTowelTexture();
+  kitchenArtTextures.push(kSkyTex, kPatchTex, kTowelTex);
+
+  const backsplashPalette = [0xf0e4ca, 0xd4e5d6, 0xf2dfb8, 0xd6e0ec];
+  let bsIdx = 0;
+  let farKitchenWall: THREE.Mesh | null = null;
+  const catRoofs: THREE.Mesh[] = [];
+
   model.traverse((obj) => {
     if (!(obj as THREE.Mesh).isMesh) return;
     const mesh = obj as THREE.Mesh;
@@ -1833,22 +2332,159 @@ function buildFromGLB(
         mesh.material = buildUpgradedMaterial(mesh.material, textures.pbr, {
           family: 'tile',
           painterly: 'tile',
-          roughness: 0.44,
+          roughness: 0.5,
           metalness: 0.0,
-          normalScale: 0.52,
-          aoIntensity: 0.46,
-          envMapIntensity: 0.72,
-          clearcoat: 0.2,
-          clearcoatRoughness: 0.3,
+          normalScale: 0.4,
+          aoIntensity: 0.34,
+          envMapIntensity: 0.44,
+          clearcoat: 0.14,
+          clearcoatRoughness: 0.34,
         });
       }
-    } else if ((nm.includes('far kitchen wall') || nm.includes('cat den raised platform')) && mesh.geometry) {
+    } else if (nm.includes('far kitchen wall') && mesh.geometry) {
+      farKitchenWall = mesh;
+      ensureBoxProjectedUVs(mesh.geometry, 6.2, true);
+      if (mesh.material instanceof THREE.MeshStandardMaterial) {
+        const wMat = mesh.material.clone();
+        wMat.map = textures.pbr.bundles.wallpaper.map;
+        wMat.normalMap = textures.pbr.bundles.wallpaper.normalMap;
+        wMat.normalScale.set(0.32, 0.32);
+        wMat.color.lerp(new THREE.Color(0xded0b8), 0.46);
+        applyPainterlyShading(wMat, 'default');
+        mesh.material = wMat;
+      }
+    } else if (nm.includes('cat den raised platform') && mesh.geometry) {
       ensureBoxProjectedUVs(mesh.geometry, 4.2, true);
+    } else if (nm.includes('kitchen backsplash tile') && mesh.material instanceof THREE.MeshStandardMaterial) {
+      const tMat = mesh.material.clone();
+      tMat.color.setHex(backsplashPalette[bsIdx % backsplashPalette.length]);
+      applyPainterlyShading(tMat, 'tile');
+      mesh.material = tMat;
+      bsIdx++;
+    } else if (nm.includes('cat den roof left') || nm.includes('cat den roof right')) {
+      catRoofs.push(mesh);
     }
     if (!nm.includes('surface') && !nm.includes('platform') && !nm.includes('wall') && !nm.includes('floor') && !nm.includes('tile')) {
       mesh.castShadow = true;
     }
   });
+
+  // Rich painted terracotta-cedar roof accents on the Cat Den for warm red-green-blue theatrical harmony
+  for (const r of catRoofs) {
+    if (r.material instanceof THREE.MeshStandardMaterial) {
+      const rm = r.material.clone();
+      rm.color.setHex(0x943726);
+      applyPainterlyShading(rm, 'default');
+      r.material = rm;
+    }
+  }
+
+  // Sunlit painted kitchen window with cumulus sky & fluttering cream linen curtains on the far kitchen wall
+  if (farKitchenWall) {
+    const fb = new THREE.Box3().setFromObject(farKitchenWall);
+    const fc = fb.getCenter(new THREE.Vector3());
+    const winW = 13.5;
+    const winH = 8.4;
+    const winGroup = new THREE.Group();
+    winGroup.position.set(fc.x, fb.min.y + 11.2, fb.max.z + 0.25);
+    const skyPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(winW, winH),
+      new THREE.MeshBasicMaterial({ map: kSkyTex, fog: false }),
+    );
+    winGroup.add(skyPlane);
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xf4ecdc, roughness: 0.78 });
+    applyPainterlyShading(trimMat, 'default');
+    const barH = new THREE.Mesh(new THREE.BoxGeometry(winW + 0.8, 0.42, 0.45), trimMat);
+    const barV = new THREE.Mesh(new THREE.BoxGeometry(0.42, winH + 0.8, 0.45), trimMat);
+    barH.position.z = 0.16;
+    barV.position.z = 0.16;
+    winGroup.add(barH, barV);
+    const curMat = new THREE.MeshPhysicalMaterial({
+      color: 0xfff5e4,
+      map: textures.pbr.bundles.fabric.map,
+      roughness: 0.94,
+      sheen: 0.5,
+      emissive: 0xffdcae,
+      emissiveIntensity: 0.08,
+      side: THREE.DoubleSide,
+    });
+    applyPainterlyShading(curMat, 'fabric');
+    for (const s of [-1, 1] as const) {
+      const cur = new THREE.Mesh(new THREE.PlaneGeometry(2.6, winH + 1.0), curMat);
+      cur.position.set(s * (winW * 0.46), 0, 0.42);
+      winGroup.add(cur);
+    }
+    group.add(winGroup);
+  }
+
+  // Lived-in storybook side vignettes (outside track walls — spice jars, draped checkered dish towel, soft floor sunlight!)
+  const bK = textures.pbr.bundles;
+  const jarColors = [0xc94d3a, 0x3b7268, 0xdca437, 0x4b6e94];
+  const shelfWoodMat = new THREE.MeshStandardMaterial({ color: 0x8d603c, map: bK.wood.map, roughness: 0.78 });
+  const lidMat = new THREE.MeshStandardMaterial({ color: 0xc2934c, map: bK.metalAged.map, roughness: 0.36, metalness: 0.78 });
+  const towelMat = new THREE.MeshPhysicalMaterial({ map: kTowelTex, roughness: 0.94, sheen: 0.45, side: THREE.DoubleSide });
+  applyPainterlyShading(shelfWoodMat, 'default');
+  applyPainterlyShading(lidMat, 'metal');
+  applyPainterlyShading(towelMat, 'fabric');
+
+  const jarShadowMat = new THREE.MeshBasicMaterial({
+    map: textures.contactShadow,
+    color: 0x1f1414,
+    transparent: true,
+    opacity: 0.44,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+  });
+  const jarShadowGeo = new THREE.PlaneGeometry(1.35, 1.35);
+  jarShadowGeo.rotateX(-Math.PI / 2);
+
+  for (let s = 0; s < 3; s++) {
+    const z = -12 - s * 20;
+    const side = s % 2 === 0 ? -1 : 1;
+    const shelf = new THREE.Mesh(createBeveledBoxGeometry(1.6, 0.28, 5.4, 0.04, 2), shelfWoodMat);
+    shelf.position.set(side * 9.8, 5.2, z);
+    group.add(shelf);
+    for (let j = 0; j < 3; j++) {
+      const jMat = new THREE.MeshPhysicalMaterial({ color: jarColors[(s + j) % jarColors.length], map: bK.ceramic.map, roughness: 0.34, clearcoat: 0.4 });
+      applyPainterlyShading(jMat, 'default');
+      const jarZ = z + (j - 1) * 1.45;
+      const jar = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 1.15 + (j % 2) * 0.28, 12), jMat);
+      jar.position.set(side * 9.8, 5.95 + (j % 2) * 0.14, jarZ);
+      const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.16, 12), lidMat);
+      lid.position.y = (1.15 + (j % 2) * 0.28) * 0.5 + 0.08;
+      jar.add(lid);
+      group.add(jar);
+      const jSh = new THREE.Mesh(jarShadowGeo, jarShadowMat);
+      jSh.position.set(side * 9.8, 5.36, jarZ);
+      group.add(jSh);
+    }
+    // Draped red-and-cream checkered dish towel hanging cleanly beside the shelf
+    const towel = new THREE.Mesh(new THREE.PlaneGeometry(1.65, 2.2), towelMat);
+    towel.position.set(side * 9.2, 3.9, z - 2.3);
+    towel.rotation.y = side * -Math.PI * 0.35;
+    group.add(towel);
+  }
+
+  // Soft warm sunlight mullion patches across the kitchen race runway
+  const kPatchMat = new THREE.MeshBasicMaterial({
+    map: kPatchTex,
+    color: 0xffe092,
+    transparent: true,
+    opacity: 0.17,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+  });
+  const kPatchGeo = new THREE.PlaneGeometry(11.5, 13.5);
+  kPatchGeo.rotateX(-Math.PI / 2);
+  for (let p = 0; p < 3; p++) {
+    const patch = new THREE.Mesh(kPatchGeo, kPatchMat);
+    patch.position.set(-1.2 + (p % 2) * 1.8, 0.025, -14 - p * 20);
+    patch.rotation.y = 0.26;
+    group.add(patch);
+  }
 
   // 1. Extract & group Grand Golden Cheese + Cheese Hole Details so it bobs nicely & hides on return
   let glbGrandCheese: THREE.Group | undefined;
@@ -2159,6 +2795,7 @@ function buildFromGLB(
       boostTex.dispose();
       boostTexReturn.dispose();
       boostMat.dispose();
+      kitchenArtTextures.forEach((t) => t.dispose());
     },
   };
 }

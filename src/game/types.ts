@@ -162,6 +162,12 @@ export interface HudSnapshot {
   stageId: StageId;
   stageNameJa: string;
   boostActive: boolean;
+  cheeseGaugeCount: number;
+  cheeseGaugeMax: number;
+  cheeseBoostActive: boolean;
+  cheeseBoostRemainingSec: number;
+  cheeseBoostDurationSec: number;
+  isSecretBoss: boolean;
   livingCourseReady: boolean;
   kitchen2CourseReady: boolean;
   collectedGoldenCoin: boolean;

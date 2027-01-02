@@ -183,6 +183,12 @@ export class CheeseEscapeEngine {
   private goldenCoinPos = { x: 0, z: -20 };
   private goldenCheesePos = { x: 0, z: -30 };
 
+  // Cheese gauge (3 cheeses -> manual speed boost button) & random secret spirit boss
+  private cheeseGaugeCount = 0;
+  private cheeseBoostActive = false;
+  private cheeseBoostTimer = 0;
+  private isSecretBoss = false;
+
   constructor(container: HTMLElement, onHudUpdate: (snapshot: HudSnapshot) => void) {
     this.container = container;
     this.onHudUpdate = onHudUpdate;
@@ -745,9 +751,11 @@ export class CheeseEscapeEngine {
     });
     resetRivalBrains(this.mice);
     this.cat.reset();
-    this.cat.setVariant(
-      this.stageId === 'jungle' ? 'tiger' : this.stageId === 'oldhouse' ? 'bakeneko' : 'cat',
-    );
+    this.isSecretBoss = false;
+    this.cheeseGaugeCount = 0;
+    this.cheeseBoostActive = false;
+    this.cheeseBoostTimer = 0;
+    this.cat.setVariant(this.resolveStageChaserVariant());
     this.iceSlideVx.fill(0);
     this.catDistance = this.activeCatStartGap;
     this.catDanger = 0;
@@ -805,9 +813,11 @@ export class CheeseEscapeEngine {
     this.heldButtonDir = 0;
     this.iceSlideVx.fill(0);
     this.cat.reset();
-    this.cat.setVariant(
-      this.stageId === 'jungle' ? 'tiger' : this.stageId === 'oldhouse' ? 'bakeneko' : 'cat',
-    );
+    this.cheeseGaugeCount = 0;
+    this.cheeseBoostActive = false;
+    this.cheeseBoostTimer = 0;
+    this.isSecretBoss = Math.random() < CAT_CONFIG.secretBossChance;
+    this.cat.setVariant(this.resolveStageChaserVariant());
     this.placeRandomGoldenItems();
 
     // Line up all 4 mice neatly at the starting line.
@@ -883,6 +893,45 @@ export class CheeseEscapeEngine {
       this.sound.playJump();
       this.spawnBurst(this.player.x, 0.25, this.player.z, 0xfff0cc, 8, 4.5);
     }
+  }
+
+  private resolveStageChaserVariant(): import('./catChaser').ChaserVariant {
+    if (this.isSecretBoss) return 'spirit';
+    return this.stageId === 'jungle' ? 'tiger' : this.stageId === 'oldhouse' ? 'bakeneko' : 'cat';
+  }
+
+  private addCheeseGauge(amount = 1): void {
+    if (this.cheeseBoostActive || this.cheeseGaugeCount >= COURSE_CONFIG.cheeseGaugeMax) return;
+    const prev = this.cheeseGaugeCount;
+    this.cheeseGaugeCount = Math.min(COURSE_CONFIG.cheeseGaugeMax, this.cheeseGaugeCount + amount);
+    if (prev < COURSE_CONFIG.cheeseGaugeMax && this.cheeseGaugeCount >= COURSE_CONFIG.cheeseGaugeMax) {
+      this.sound.playCheeseGaugeReady();
+      this.showBanner('チーズゲージMAX！', 'ブーストボタンで一気に加速！', 'cheese', 1.6);
+    }
+    this.emitHud(true);
+  }
+
+  public activateCheeseBoost(): void {
+    this.sound.unlock();
+    if (this.gameState !== 'outbound' && this.gameState !== 'return') return;
+    if (this.player.eaten || this.cheeseBoostActive) return;
+    if (this.cheeseGaugeCount < COURSE_CONFIG.cheeseGaugeMax) return;
+
+    this.cheeseGaugeCount = 0;
+    this.cheeseBoostActive = true;
+    this.cheeseBoostTimer = COURSE_CONFIG.cheeseGaugeBoostDuration;
+    this.player.slowTimer = 0;
+    this.player.bumpTimer = 0;
+
+    this.sound.playCheeseGaugeBoost();
+    this.cameraRig.addShake(0.36);
+    this.spawnBurst(this.player.x, this.player.y + 0.9, this.player.z, 0xffd54a, 24, 7.2);
+    this.spawnSparkleHalo(this.player.x, this.player.y + 0.85, this.player.z, 0xfff08a, 18);
+    this.postProcessor.triggerPickupGlow(0xffd54a, 1.05);
+    this.statusTag = 'チーズブースト中！';
+    this.statusTagTimer = 1.6;
+    this.showBanner('チーズブースト発動！', '一定時間 爆走モード！', 'cheese', 1.35);
+    this.emitHud(true);
   }
 
   private showBanner(title: string, subtitle: string | undefined, tone: EventBanner['tone'], duration = 2.1): void {
@@ -1131,6 +1180,7 @@ export class CheeseEscapeEngine {
 
     if (mouse.profile.isPlayer) {
       this.sound.playCheesePickup();
+      this.addCheeseGauge(1);
       this.phase = 'return';
       this.gameState = 'return';
       switchCourseVisualPhase(this.course, this.textures, true);
@@ -1145,7 +1195,7 @@ export class CheeseEscapeEngine {
       this.emitHud(true);
     }
 
-    // The INSTANT the 4th (LAST) mouse grabs cheese and turns around: BOOM! Cat bursts out immediately!
+    // The INSTANT the 4th (LAST) mouse grabs cheese and turns around: BOOM! Cat or Secret Boss bursts out immediately!
     if (isLastMouse) {
       this.unleashCatImmediately(mouse);
     }
@@ -1166,11 +1216,20 @@ export class CheeseEscapeEngine {
     this.syncStageColorGrade('return');
     this.postProcessor.triggerImpact(0.95);
 
-    this.sound.playCatAppear();
+    if (this.isSecretBoss) {
+      this.sound.playSpiritAppear();
+    } else {
+      this.sound.playCatAppear();
+    }
     this.sound.setBgmMode('tension');
-    this.cameraRig.addShake(0.95);
+    this.cameraRig.addShake(this.isSecretBoss ? 1.15 : 0.95);
     const denX = this.course.getCenterX(spawnZ);
-    this.spawnBurst(denX, 2.2, spawnZ + 2.0, 0xff9a3c, 28, 9.0);
+    if (this.isSecretBoss) {
+      this.spawnBurst(denX, 2.8, spawnZ + 2.0, 0x62ffe0, 26, 9.2);
+      this.spawnBurst(denX, 3.2, spawnZ + 1.4, 0x9b5de5, 22, 8.6);
+    } else {
+      this.spawnBurst(denX, 2.2, spawnZ + 2.0, 0xff9a3c, 28, 9.0);
+    }
     this.spawnBurst(lastMouse.x, 1.8, lastMouse.z, 0xfff0cc, 16, 7.0);
 
     // Activate & immediately start chasing at relentless constant speed — NO easing or pause!
@@ -1184,13 +1243,17 @@ export class CheeseEscapeEngine {
       0,
       1,
     );
-    const chaserBanner =
-      this.stageId === 'jungle'
+    const chaserBanner = this.isSecretBoss
+      ? 'シークレット出現！仮面の大鬼！'
+      : this.stageId === 'jungle'
         ? 'ドカーン！トラ出現！'
         : this.stageId === 'oldhouse'
           ? 'ドカーン！化け猫出現！'
           : 'ドカーン！ネコ出現！';
-    this.showBanner(chaserBanner, '全力でスタートへ逃げろ！', 'cat', 2.2);
+    const chaserSub = this.isSecretBoss
+      ? '呑み込まれる前に全力で逃げろ！'
+      : '全力でスタートへ逃げろ！';
+    this.showBanner(chaserBanner, chaserSub, 'cat', this.isSecretBoss ? 2.6 : 2.2);
     this.emitHud(true);
   }
 
@@ -1265,6 +1328,7 @@ export class CheeseEscapeEngine {
           this.collectedGoldenCheese = true;
           this.goldenCheeseGroup.visible = false;
           this.sound.playGoldenCollect();
+          this.addCheeseGauge(1);
           this.spawnBurst(this.goldenCheesePos.x, 1.25, this.goldenCheesePos.z, 0xffe45c, 24, 7.0);
           this.spawnSparkleHalo(this.goldenCheesePos.x, 1.0, this.goldenCheesePos.z, 0xfff08a, 16);
           this.postProcessor.triggerPickupGlow(0xffe45c, 1.05);
@@ -1301,6 +1365,25 @@ export class CheeseEscapeEngine {
       this.runElapsedSec += rawDt;
       if (this.gameState === 'outbound') this.outboundSec += rawDt;
       else this.returnSec += rawDt;
+
+      // Active Cheese Gauge Boost countdown & golden trail sparkles
+      if (this.cheeseBoostActive) {
+        this.cheeseBoostTimer = Math.max(0, this.cheeseBoostTimer - dt);
+        if (Math.random() < rawDt * 22 && !this.player.eaten) {
+          this.spawnBurst(
+            this.player.x + (Math.random() - 0.5) * 0.7,
+            this.player.y + 0.55 + Math.random() * 0.4,
+            this.player.z + (this.phase === 'return' ? -0.55 : 0.55),
+            Math.random() < 0.5 ? 0xffd54a : 0xfff4b8,
+            1,
+            3.2,
+          );
+        }
+        if (this.cheeseBoostTimer <= 0) {
+          this.cheeseBoostActive = false;
+          this.cheeseBoostTimer = 0;
+        }
+      }
 
       this.stepRaceLeg(dt);
       this.resolveMouseCollisions();
@@ -1377,13 +1460,15 @@ export class CheeseEscapeEngine {
           if (m.z - this.cat.z <= CAT_CONFIG.catchDistance + 0.35) {
             this.eatMouse(m);
             this.cameraRig.addShake(0.28);
-            const chaserName =
-              this.stageId === 'jungle'
+            const chaserName = this.isSecretBoss
+              ? '仮面の大鬼'
+              : this.stageId === 'jungle'
                 ? '巨大トラ'
                 : this.stageId === 'oldhouse'
                   ? '化け猫'
                   : '黒猫';
-            this.showBanner(`${m.profile.nameJa}が食べられた！`, `${chaserName}は止まらない！`, 'cat', 1.5);
+            const verb = this.isSecretBoss ? '呑み込まれた' : '食べられた';
+            this.showBanner(`${m.profile.nameJa}が${verb}！`, `${chaserName}は止まらない！`, 'cat', 1.5);
           }
         }
 
@@ -1664,6 +1749,7 @@ export class CheeseEscapeEngine {
         m.boostFactor = Math.max(m.boostFactor, COURSE_CONFIG.turboCheeseFactor);
         if (m.profile.isPlayer) {
           this.sound.playTurboCheese();
+          this.addCheeseGauge(1);
           const p = hit.turboCheesePos;
           this.spawnBurst(p ? p.x : m.x, p ? p.y : m.y + 0.9, p ? p.z : m.z, 0xffe45c, 16, 6.0);
           this.spawnSparkleHalo(p ? p.x : m.x, p ? p.y : m.y + 0.8, p ? p.z : m.z, 0xfff08a, 12);
@@ -1688,9 +1774,14 @@ export class CheeseEscapeEngine {
 
       // Target running speed calculation
       let speedFactor = m.profile.baseSpeedFactor * aiPaceMult;
-      if (m.boostTimer > 0) speedFactor *= m.boostFactor;
-      if (m.slowTimer > 0) speedFactor *= COURSE_CONFIG.slowTrapFactor;
-      if (m.bumpTimer > 0) speedFactor *= COURSE_CONFIG.bumpSlowFactor;
+      const isCheeseBoosting = m.profile.isPlayer && this.cheeseBoostActive;
+      if (isCheeseBoosting) {
+        speedFactor *= COURSE_CONFIG.cheeseGaugeBoostFactor;
+      } else {
+        if (m.boostTimer > 0) speedFactor *= m.boostFactor;
+        if (m.slowTimer > 0) speedFactor *= COURSE_CONFIG.slowTrapFactor;
+        if (m.bumpTimer > 0) speedFactor *= COURSE_CONFIG.bumpSlowFactor;
+      }
       if (hit.inCheeseRiver) {
         speedFactor *= COURSE_CONFIG.cheeseRiverSpeedFactor;
         if (m.profile.isPlayer && Math.random() < dt * 8) {
@@ -1821,9 +1912,13 @@ export class CheeseEscapeEngine {
     m.setDistressed(true);
     this.cheeseSystem.detachCheeseFromMouse(m.profile.id);
     this.cat.triggerChomp();
-    this.sound.playCatChomp();
-    this.spawnBurst(m.x, m.y + 0.9, m.z, 0xc92a2a, 14, 6.2);
-    this.spawnBurst(m.x, m.y + 1.0, m.z, 0xfff0d6, 8, 5.0);
+    if (this.isSecretBoss) {
+      this.sound.playSpiritSwallow();
+    } else {
+      this.sound.playCatChomp();
+    }
+    this.spawnBurst(m.x, m.y + 0.9, m.z, this.isSecretBoss ? 0x62ffe0 : 0xc92a2a, 14, 6.2);
+    this.spawnBurst(m.x, m.y + 1.0, m.z, this.isSecretBoss ? 0x9b5de5 : 0xfff0d6, 8, 5.0);
     this.emitHud(true);
   }
 
@@ -2102,7 +2197,13 @@ export class CheeseEscapeEngine {
       cheeseConfig: { ...this.cheeseConfig },
       stageId: this.stageId,
       stageNameJa: STAGE_CONFIGS[this.stageId].nameJa,
-      boostActive: this.player.boostTimer > 0,
+      boostActive: this.player.boostTimer > 0 || this.cheeseBoostActive,
+      cheeseGaugeCount: this.cheeseGaugeCount,
+      cheeseGaugeMax: COURSE_CONFIG.cheeseGaugeMax,
+      cheeseBoostActive: this.cheeseBoostActive,
+      cheeseBoostRemainingSec: this.cheeseBoostTimer,
+      cheeseBoostDurationSec: COURSE_CONFIG.cheeseGaugeBoostDuration,
+      isSecretBoss: this.isSecretBoss,
       livingCourseReady: !!this.glbAssets?.courseLiving,
       kitchen2CourseReady: !!this.glbAssets?.courseKitchen2,
       collectedGoldenCoin: this.collectedGoldenCoin,
@@ -2214,7 +2315,7 @@ export class CheeseEscapeEngine {
       playerLateralVel,
       cameraPanVel,
       catDanger: this.catDanger,
-      boostActive: this.player.boostTimer > 0,
+      boostActive: this.player.boostTimer > 0 || this.cheeseBoostActive,
       focusDistance,
       cameraNear: cam.near,
       cameraFar: cam.far,

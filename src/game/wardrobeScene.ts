@@ -2,10 +2,18 @@ import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { DEFAULT_CHEESE_ATTACH_CONFIG, MOUSE_PROFILES } from './config';
 import type { CostumeSlot, EquippedCostume } from './costumes';
-import { MouseCharacter } from './mouseCharacter';
+import { MouseCharacter, type WardrobePose } from './mouseCharacter';
 import type { ProceduralTextureSet } from './textures';
 
 export type WardrobeFocus = 'all' | CostumeSlot;
+export const WARDROBE_POSES: readonly { id: WardrobePose; labelJa: string }[] = [
+  { id: 'wave', labelJa: 'てをふる！' },
+  { id: 'cheer', labelJa: 'ばんざい！' },
+  { id: 'shy', labelJa: 'てれちゃう…' },
+  { id: 'cool', labelJa: 'きめポーズ！' },
+  { id: 'spin', labelJa: 'くるっとターン！' },
+  { id: 'hop', labelJa: 'ぴょこぴょこ！' },
+];
 
 interface Sparkle {
   mesh: THREE.Mesh;
@@ -39,12 +47,17 @@ export class WardrobeScene {
   private orbitYaw = 0.22; // slight charming 3/4 hero angle facing camera
   private targetYaw = 0.22;
   private focusMode: WardrobeFocus = 'all';
-  private curCamY = 1.25;
-  private curCamZ = 3.25;
+  private curCamY = 1.48;
+  private curCamZ = 4.55;
   private curLookY = 0.92;
 
   private hopTimer = 0;
   private spinBoost = 0;
+  private poseElapsed = 0;
+  private activePose: WardrobePose | null = null;
+  private poseTimer = 0;
+  private poseDuration = 1.35;
+  private lastPoseIdx = -1;
   private sparkles: Sparkle[] = [];
   private sparkleGeo: THREE.OctahedronGeometry;
   private sparkleMats: THREE.MeshBasicMaterial[] = [];
@@ -234,6 +247,21 @@ export class WardrobeScene {
     this.spawnSparkles(18);
   }
 
+  /** Plays the next cute random pose (never repeating the immediately previous pose). */
+  public triggerRandomPose(): { id: WardrobePose; labelJa: string } {
+    let idx = Math.floor(Math.random() * WARDROBE_POSES.length);
+    if (WARDROBE_POSES.length > 1 && idx === this.lastPoseIdx) {
+      idx = (idx + 1 + Math.floor(Math.random() * (WARDROBE_POSES.length - 1))) % WARDROBE_POSES.length;
+    }
+    this.lastPoseIdx = idx;
+    const pose = WARDROBE_POSES[idx];
+    this.activePose = pose.id;
+    this.poseDuration = pose.id === 'spin' ? 0.95 : pose.id === 'hop' ? 1.05 : 1.55;
+    this.poseTimer = this.poseDuration;
+    this.spawnSparkles(14);
+    return pose;
+  }
+
   private spawnSparkles(count: number): void {
     for (let i = 0; i < count; i++) {
       const mat = this.sparkleMats[i % this.sparkleMats.length];
@@ -309,6 +337,7 @@ export class WardrobeScene {
     this.frameId = window.requestAnimationFrame(this.loop);
 
     const dt = Math.min(this.clock.getDelta(), 0.05);
+    this.poseElapsed += dt;
 
     // Gentle idle spin boost on costume change
     if (this.spinBoost > 0) {
@@ -319,22 +348,22 @@ export class WardrobeScene {
     this.orbitYaw = THREE.MathUtils.damp(this.orbitYaw, this.targetYaw, 10, dt);
     this.turntable.rotation.y = this.orbitYaw;
 
-    // Smooth focus camera framing (close-up on 1 mouse!)
-    let wantY = 1.24;
-    let wantZ = 3.15;
-    let wantLookY = 0.88;
+    // Comfortable pulled-back studio framing so the whole mouse & tall hats breathe cleanly
+    let wantY = 1.48;
+    let wantZ = 4.55;
+    let wantLookY = 0.92;
     if (this.focusMode === 'hat') {
-      wantY = 1.68;
-      wantZ = 2.45;
-      wantLookY = 1.32;
+      wantY = 1.85;
+      wantZ = 3.45;
+      wantLookY = 1.28;
     } else if (this.focusMode === 'uniform') {
-      wantY = 1.05;
-      wantZ = 2.55;
-      wantLookY = 0.72;
+      wantY = 1.22;
+      wantZ = 3.65;
+      wantLookY = 0.82;
     } else if (this.focusMode === 'shoes') {
-      wantY = 0.78;
-      wantZ = 2.35;
-      wantLookY = 0.28;
+      wantY = 0.92;
+      wantZ = 3.3;
+      wantLookY = 0.36;
     }
 
     this.curCamY = THREE.MathUtils.damp(this.curCamY, wantY, 7, dt);
@@ -349,8 +378,8 @@ export class WardrobeScene {
     if (this.hopTimer > 0) {
       this.hopTimer = Math.max(0, this.hopTimer - dt);
       const t = 1 - this.hopTimer / 0.48;
-      hopOffset = Math.sin(t * Math.PI) * 0.34;
-      scalePop = 1 + Math.sin(t * Math.PI) * 0.08;
+      hopOffset = Math.sin(t * Math.PI) * 0.28;
+      scalePop = 1 + Math.sin(t * Math.PI) * 0.06;
     }
     this.mouse.y = 0.01 + hopOffset;
     this.mouse.root.scale.setScalar(scalePop);
@@ -361,6 +390,15 @@ export class WardrobeScene {
       4.0,
       Math.PI, // face camera (+Z)
     );
+
+    if (this.activePose && this.poseTimer > 0) {
+      this.poseTimer = Math.max(0, this.poseTimer - dt);
+      const progress = 1 - this.poseTimer / Math.max(0.01, this.poseDuration);
+      this.mouse.applyWardrobePose(this.activePose, progress, this.poseElapsed);
+      if (this.poseTimer <= 0) {
+        this.activePose = null;
+      }
+    }
 
     // Update sparkles
     for (let i = this.sparkles.length - 1; i >= 0; i--) {
